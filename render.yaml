@@ -11,5 +11,7 @@ services:
         value: 3.13.0
       - key: MOTORNATION_SECRET_KEY
         generateValue: true
+      - key: MOTORNATION_ADMIN_EMAIL
+        value: admin@motornation.com
       - key: MOTORNATION_ADMIN_PASSWORD
         value: admin123

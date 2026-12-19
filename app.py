@@ -14,7 +14,11 @@ import os
 import json
 import logging
 import re
+import hmac
+import time
+from datetime import timedelta
 from pathlib import Path
+from werkzeug.security import generate_password_hash, check_password_hash
 
 
 # ============================================================
@@ -27,6 +31,9 @@ app.secret_key = os.environ.get(
     "MOTORNATION_SECRET_KEY",
     "motornation-development-secret-change-this"
 )
+app.permanent_session_lifetime = timedelta(days=7)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
 # ============================================================
@@ -562,10 +569,25 @@ def get_trims_and_range_for_car(car):
 # ADMIN SETTINGS
 # ============================================================
 
+ADMIN_EMAIL = os.environ.get(
+    "MOTORNATION_ADMIN_EMAIL",
+    "admin@motornation.com"
+).strip().lower()
+
 ADMIN_PASSWORD = os.environ.get(
     "MOTORNATION_ADMIN_PASSWORD",
     "admin123"
 )
+
+ADMIN_NAME = os.environ.get(
+    "MOTORNATION_ADMIN_NAME",
+    "MotorNation Owner"
+)
+
+EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_LOGIN_ATTEMPTS = {}
+LOGIN_MAX_ATTEMPTS = 8
+LOGIN_WINDOW_SECONDS = 300
 
 
 # ============================================================
@@ -740,6 +762,40 @@ def ensure_database_structure():
                 "Added missing database column: %s",
                 column
             )
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS admin_users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL DEFAULT 'Administrator',
+            role TEXT NOT NULL DEFAULT 'Administrator',
+            password_hash TEXT NOT NULL,
+            last_login_at TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    cursor.execute(
+        "SELECT id, password_hash FROM admin_users WHERE LOWER(email) = LOWER(?)",
+        (ADMIN_EMAIL,)
+    )
+    existing_admin = cursor.fetchone()
+    if existing_admin is None:
+        cursor.execute(
+            """
+            INSERT INTO admin_users (email, name, role, password_hash)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                ADMIN_EMAIL,
+                ADMIN_NAME,
+                "Owner & Administrator",
+                generate_password_hash(ADMIN_PASSWORD)
+            )
+        )
+        app.logger.info("Seeded default admin user: %s", ADMIN_EMAIL)
 
     connection.commit()
 
@@ -1127,6 +1183,12 @@ def row_to_car(row):
 
         vehicle_id = raw.get(
             "id"
+        )
+
+    if vehicle_id is None:
+
+        vehicle_id = raw.get(
+            "rowid"
         )
 
     year = clean_text(
@@ -2860,12 +2922,103 @@ def api_health():
 # ADMIN AUTHENTICATION
 # ============================================================
 
+@app.template_filter("format_currency")
+def format_currency_filter(value):
+    num = clean_number(value)
+    if not num or num <= 0:
+        return "—"
+    return f"${num:,.0f}"
+
+
+def _get_client_ip():
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.remote_addr or "unknown"
+
+
+def _is_rate_limited(ip_addr):
+    now = time.time()
+    attempts = [t for t in _LOGIN_ATTEMPTS.get(ip_addr, []) if now - t < LOGIN_WINDOW_SECONDS]
+    _LOGIN_ATTEMPTS[ip_addr] = attempts
+    return len(attempts) >= LOGIN_MAX_ATTEMPTS
+
+
+def _record_failed_attempt(ip_addr):
+    now = time.time()
+    attempts = [t for t in _LOGIN_ATTEMPTS.get(ip_addr, []) if now - t < LOGIN_WINDOW_SECONDS]
+    attempts.append(now)
+    _LOGIN_ATTEMPTS[ip_addr] = attempts
+
+
+def _clear_failed_attempts(ip_addr):
+    _LOGIN_ATTEMPTS.pop(ip_addr, None)
+
+
+def _safe_next_url(target):
+    if target and isinstance(target, str) and target.startswith("/") and not target.startswith("//"):
+        return target
+    return url_for("admin_dashboard")
+
+
+def _verify_admin_credentials(email, password):
+    """
+    Verify administrator email and password against environment owner config
+    and the admin_users database table.
+    """
+    normalized_email = (email or "").strip().lower()
+    if not normalized_email or not password:
+        return None
+
+    # 1. Environment-configured owner credentials (constant-time compare)
+    if hmac.compare_digest(normalized_email, ADMIN_EMAIL) and hmac.compare_digest(password, ADMIN_PASSWORD):
+        try:
+            conn = get_db()
+            conn.execute(
+                "UPDATE admin_users SET last_login_at = CURRENT_TIMESTAMP WHERE LOWER(email) = LOWER(?)",
+                (normalized_email,)
+            )
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+        return {
+            "email": ADMIN_EMAIL,
+            "name": ADMIN_NAME,
+            "role": "Owner & Administrator"
+        }
+
+    # 2. Database-stored administrator accounts (supports multiple staff/admins)
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, email, name, role, password_hash FROM admin_users WHERE LOWER(email) = LOWER(?) LIMIT 1",
+            (normalized_email,)
+        )
+        row = cur.fetchone()
+        if row and check_password_hash(row["password_hash"], password):
+            cur.execute(
+                "UPDATE admin_users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (row["id"],)
+            )
+            conn.commit()
+            conn.close()
+            return {
+                "email": row["email"],
+                "name": row["name"] or "Administrator",
+                "role": row["role"] or "Administrator"
+            }
+        conn.close()
+    except Exception as exc:
+        app.logger.warning("Admin database lookup failed: %s", exc)
+
+    return None
+
+
 def admin_logged_in():
 
-    return session.get(
-        "admin_logged_in",
-        False
-    )
+    return bool(session.get("admin_logged_in", False))
 
 
 def admin_required():
@@ -2886,50 +3039,66 @@ def admin_required():
 )
 def admin_login():
 
+    next_url = request.args.get("next") or request.form.get("next") or ""
+
     if admin_logged_in():
 
         return redirect(
-            url_for(
-                "admin_dashboard"
-            )
+            _safe_next_url(next_url)
         )
 
     error = ""
+    email_value = ""
+    remember_checked = False
 
     if request.method == "POST":
 
-        password = request.form.get(
-            "password",
-            ""
-        )
+        email_value = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
+        remember_checked = request.form.get("remember") == "on"
+        client_ip = _get_client_ip()
 
-        if password == ADMIN_PASSWORD:
+        if _is_rate_limited(client_ip):
+            error = "Too many failed sign-in attempts. Please wait a few minutes and try again."
+            app.logger.warning("Rate-limited admin login attempt from %s", client_ip)
+            return render_template(
+                "admin-login.html",
+                error=error,
+                email=email_value,
+                remember=remember_checked,
+                next_url=next_url
+            ), 429
 
-            session[
-                "admin_logged_in"
-            ] = True
+        if not email_value or not password:
+            error = "Please enter both your email address and password."
+        elif not EMAIL_REGEX.match(email_value):
+            error = "Please enter a valid email address (e.g. name@domain.com)."
+        else:
+            admin_account = _verify_admin_credentials(email_value, password)
+            if admin_account:
+                _clear_failed_attempts(client_ip)
+                session["admin_logged_in"] = True
+                session["admin_email"] = admin_account["email"]
+                session["admin_name"] = admin_account["name"]
+                session["admin_role"] = admin_account["role"]
+                session.permanent = remember_checked
 
-            app.logger.info(
-                "Admin login successful."
-            )
+                app.logger.info("Admin login successful for %s", admin_account["email"])
 
-            return redirect(
-                url_for(
-                    "admin_dashboard"
+                return redirect(
+                    _safe_next_url(next_url)
                 )
-            )
 
-        error = (
-            "Incorrect password."
-        )
-
-        app.logger.warning(
-            "Failed admin login attempt."
-        )
+            _record_failed_attempt(client_ip)
+            error = "Invalid email address or password. Please check your credentials and try again."
+            app.logger.warning("Failed admin login attempt for email '%s' from %s", email_value, client_ip)
 
     return render_template(
         "admin-login.html",
-        error=error
+        error=error,
+        email=email_value,
+        remember=remember_checked,
+        next_url=next_url
     )
 
 
@@ -2942,10 +3111,9 @@ def admin_login():
 )
 def admin_logout():
 
-    session.pop(
-        "admin_logged_in",
-        None
-    )
+    for key in ("admin_logged_in", "admin_email", "admin_name", "admin_role"):
+        session.pop(key, None)
+    session.permanent = False
 
     return redirect(
         url_for(
@@ -2967,7 +3135,8 @@ def admin_dashboard():
 
         return redirect(
             url_for(
-                "admin_login"
+                "admin_login",
+                next=request.path
             )
         )
 
@@ -2995,7 +3164,7 @@ def admin_dashboard():
         cursor.execute(
             """
             SELECT
-                vehicle_id,
+                COALESCE(vehicle_id, rowid) AS vehicle_id,
                 "Year",
                 "Make",
                 "Model / Model Group",
@@ -3052,7 +3221,7 @@ def admin_dashboard():
         cursor.execute(
             """
             SELECT
-                vehicle_id,
+                COALESCE(vehicle_id, rowid) AS vehicle_id,
                 "Year",
                 "Make",
                 "Model / Model Group",
@@ -3168,7 +3337,11 @@ def admin_dashboard():
         vehicles_with_images=
             vehicles_with_images,
 
-        search=search
+        search=search,
+
+        admin_email=session.get("admin_email", ADMIN_EMAIL),
+
+        admin_name=session.get("admin_name", ADMIN_NAME)
     )
 
 
@@ -3333,7 +3506,8 @@ def admin_add_vehicle():
 
         return redirect(
             url_for(
-                "admin_login"
+                "admin_login",
+                next=request.path
             )
         )
 
@@ -3464,7 +3638,8 @@ def admin_edit_vehicle(
 
         return redirect(
             url_for(
-                "admin_login"
+                "admin_login",
+                next=request.path
             )
         )
 
@@ -3487,12 +3662,15 @@ def admin_edit_vehicle(
 
     cursor.execute(
         """
-        SELECT *
+        SELECT rowid, *
         FROM vehicles
         WHERE vehicle_id = ?
+           OR rowid = ?
+        LIMIT 1
         """,
         (
             vehicle_id,
+            vehicle_id
         )
     )
 
@@ -3540,9 +3718,10 @@ def admin_edit_vehicle(
                     value
                 )
 
-            update_values.append(
+            update_values.extend([
+                vehicle_id,
                 vehicle_id
-            )
+            ])
 
             sql = f"""
                 UPDATE vehicles
@@ -3551,6 +3730,7 @@ def admin_edit_vehicle(
                         assignments
                     )}
                 WHERE vehicle_id = ?
+                   OR rowid = ?
             """
 
             cursor.execute(
@@ -3636,9 +3816,11 @@ def admin_delete_vehicle(
         """
         DELETE FROM vehicles
         WHERE vehicle_id = ?
+           OR rowid = ?
         """,
         (
             vehicle_id,
+            vehicle_id
         )
     )
 
