@@ -16,7 +16,11 @@ import logging
 import re
 import hmac
 import time
-from datetime import timedelta
+import secrets
+import hashlib
+import smtplib
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from pathlib import Path
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -589,6 +593,18 @@ _LOGIN_ATTEMPTS = {}
 LOGIN_MAX_ATTEMPTS = 8
 LOGIN_WINDOW_SECONDS = 300
 
+VALID_ADMIN_ROLES = (
+    "Owner & Administrator",
+    "Administrator",
+    "Editor"
+)
+
+SMTP_HOST = os.environ.get("MOTORNATION_SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("MOTORNATION_SMTP_PORT", "587") or "587")
+SMTP_USER = os.environ.get("MOTORNATION_SMTP_USER", "").strip()
+SMTP_PASS = os.environ.get("MOTORNATION_SMTP_PASS", "").strip()
+SMTP_FROM = os.environ.get("MOTORNATION_SMTP_FROM", SMTP_USER or ADMIN_EMAIL).strip()
+
 
 # ============================================================
 # LOGGING
@@ -771,7 +787,37 @@ def ensure_database_structure():
             name TEXT NOT NULL DEFAULT 'Administrator',
             role TEXT NOT NULL DEFAULT 'Administrator',
             password_hash TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            must_change_password INTEGER NOT NULL DEFAULT 0,
+            invited_by TEXT,
             last_login_at TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    cursor.execute("PRAGMA table_info(admin_users)")
+    existing_admin_cols = {row["name"] for row in cursor.fetchall()}
+    admin_migrations = {
+        "is_active": "INTEGER NOT NULL DEFAULT 1",
+        "must_change_password": "INTEGER NOT NULL DEFAULT 0",
+        "invited_by": "TEXT"
+    }
+    for col_name, col_def in admin_migrations.items():
+        if col_name not in existing_admin_cols:
+            cursor.execute(f"ALTER TABLE admin_users ADD COLUMN {col_name} {col_def}")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            token_hash TEXT UNIQUE NOT NULL,
+            purpose TEXT NOT NULL DEFAULT 'reset',
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            created_by TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
         """
@@ -785,8 +831,8 @@ def ensure_database_structure():
     if existing_admin is None:
         cursor.execute(
             """
-            INSERT INTO admin_users (email, name, role, password_hash)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO admin_users (email, name, role, password_hash, is_active, must_change_password, invited_by)
+            VALUES (?, ?, ?, ?, 1, 0, 'system')
             """,
             (
                 ADMIN_EMAIL,
@@ -2961,54 +3007,192 @@ def _safe_next_url(target):
     return url_for("admin_dashboard")
 
 
+def _is_primary_owner(email):
+    return (email or "").strip().lower() == ADMIN_EMAIL
+
+
+def _validate_password_strength(password):
+    if not password or len(password) < 8:
+        return "Password must be at least 8 characters long."
+    if password.strip() == "":
+        return "Password cannot be only whitespace."
+    return None
+
+
+def _hash_reset_token(raw_token):
+    return hashlib.sha256((raw_token or "").encode("utf-8")).hexdigest()
+
+
+def _create_reset_token(user_id, email, purpose="reset", hours=1, created_by=None):
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = _hash_reset_token(raw_token)
+    expires_at = (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL",
+        (user_id,)
+    )
+    cur.execute(
+        """
+        INSERT INTO password_reset_tokens (user_id, email, token_hash, purpose, expires_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (user_id, email.strip().lower(), token_hash, purpose, expires_at, created_by or email)
+    )
+    conn.commit()
+    conn.close()
+    return raw_token
+
+
+def _get_valid_reset_token(raw_token):
+    if not raw_token:
+        return None
+    token_hash = _hash_reset_token(raw_token)
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT t.*, u.name AS user_name, u.role AS user_role, u.is_active AS user_is_active
+        FROM password_reset_tokens t
+        JOIN admin_users u ON u.id = t.user_id
+        WHERE t.token_hash = ?
+        LIMIT 1
+        """,
+        (token_hash,)
+    )
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return None
+    if row["used_at"] is not None or int(row["user_is_active"] or 0) != 1:
+        return None
+    try:
+        expires_at = datetime.fromisoformat(row["expires_at"])
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) > expires_at:
+            return None
+    except Exception:
+        return None
+    return row
+
+
+def _smtp_is_configured():
+    return bool(SMTP_HOST and SMTP_FROM)
+
+
+def _send_admin_email(to_email, subject, text_body, html_body=None):
+    if not _smtp_is_configured():
+        return False, "SMTP email delivery is not configured"
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = SMTP_FROM
+        msg["To"] = to_email
+        msg.set_content(text_body)
+        if html_body:
+            msg.add_alternative(html_body, subtype="html")
+
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+            server.ehlo()
+            server.starttls()
+            if SMTP_USER and SMTP_PASS:
+                server.login(SMTP_USER, SMTP_PASS)
+            server.send_message(msg)
+        return True, None
+    except Exception as exc:
+        app.logger.warning("Failed sending admin email to %s: %s", to_email, exc)
+        return False, str(exc)
+
+
+def _clear_admin_session():
+    for key in (
+        "admin_logged_in",
+        "admin_user_id",
+        "admin_email",
+        "admin_name",
+        "admin_role",
+        "admin_must_change_password",
+        "admin_generated_link",
+        "admin_users_notice",
+        "admin_users_error"
+    ):
+        session.pop(key, None)
+    session.permanent = False
+
+
 def _verify_admin_credentials(email, password):
     """
-    Verify administrator email and password against environment owner config
-    and the admin_users database table.
+    Verify administrator email and password against admin_users
+    and primary owner env configuration.
     """
     normalized_email = (email or "").strip().lower()
     if not normalized_email or not password:
         return None
 
-    # 1. Environment-configured owner credentials (constant-time compare)
-    if hmac.compare_digest(normalized_email, ADMIN_EMAIL) and hmac.compare_digest(password, ADMIN_PASSWORD):
-        try:
-            conn = get_db()
-            conn.execute(
-                "UPDATE admin_users SET last_login_at = CURRENT_TIMESTAMP WHERE LOWER(email) = LOWER(?)",
-                (normalized_email,)
-            )
-            conn.commit()
-            conn.close()
-        except Exception:
-            pass
-        return {
-            "email": ADMIN_EMAIL,
-            "name": ADMIN_NAME,
-            "role": "Owner & Administrator"
-        }
-
-    # 2. Database-stored administrator accounts (supports multiple staff/admins)
     try:
         conn = get_db()
         cur = conn.cursor()
         cur.execute(
-            "SELECT id, email, name, role, password_hash FROM admin_users WHERE LOWER(email) = LOWER(?) LIMIT 1",
+            "SELECT id, email, name, role, password_hash, is_active, must_change_password FROM admin_users WHERE LOWER(email) = LOWER(?) LIMIT 1",
             (normalized_email,)
         )
         row = cur.fetchone()
-        if row and check_password_hash(row["password_hash"], password):
+
+        if row:
+            if int(row["is_active"] if row["is_active"] is not None else 1) != 1:
+                conn.close()
+                return {"suspended": True}
+
+            password_valid = check_password_hash(row["password_hash"], password)
+            if (
+                not password_valid
+                and _is_primary_owner(normalized_email)
+                and ADMIN_PASSWORD != "admin123"
+                and hmac.compare_digest(password, ADMIN_PASSWORD)
+            ):
+                password_valid = True
+
+            if password_valid:
+                cur.execute(
+                    "UPDATE admin_users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (row["id"],)
+                )
+                conn.commit()
+                conn.close()
+                return {
+                    "id": row["id"],
+                    "email": row["email"],
+                    "name": row["name"] or "Administrator",
+                    "role": row["role"] or "Administrator",
+                    "must_change_password": bool(row["must_change_password"])
+                }
+
+            conn.close()
+            return None
+
+        # Fallback seed if primary owner row is missing
+        if _is_primary_owner(normalized_email) and hmac.compare_digest(password, ADMIN_PASSWORD):
             cur.execute(
-                "UPDATE admin_users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
-                (row["id"],)
+                """
+                INSERT INTO admin_users (email, name, role, password_hash, is_active, must_change_password, invited_by, last_login_at)
+                VALUES (?, ?, ?, ?, 1, 0, 'system', CURRENT_TIMESTAMP)
+                """,
+                (ADMIN_EMAIL, ADMIN_NAME, "Owner & Administrator", generate_password_hash(ADMIN_PASSWORD))
             )
+            new_id = cur.lastrowid
             conn.commit()
             conn.close()
             return {
-                "email": row["email"],
-                "name": row["name"] or "Administrator",
-                "role": row["role"] or "Administrator"
+                "id": new_id,
+                "email": ADMIN_EMAIL,
+                "name": ADMIN_NAME,
+                "role": "Owner & Administrator",
+                "must_change_password": False
             }
+
         conn.close()
     except Exception as exc:
         app.logger.warning("Admin database lookup failed: %s", exc)
@@ -3023,7 +3207,40 @@ def admin_logged_in():
 
 def admin_required():
 
-    return admin_logged_in()
+    if not admin_logged_in():
+        return False
+
+    admin_email = (session.get("admin_email") or "").strip().lower()
+    if not admin_email:
+        _clear_admin_session()
+        return False
+
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, email, name, role, is_active, must_change_password FROM admin_users WHERE LOWER(email) = LOWER(?) LIMIT 1",
+            (admin_email,)
+        )
+        row = cur.fetchone()
+        conn.close()
+        if not row or int(row["is_active"] if row["is_active"] is not None else 1) != 1:
+            _clear_admin_session()
+            return False
+        session["admin_user_id"] = row["id"]
+        session["admin_name"] = row["name"] or "Administrator"
+        session["admin_role"] = row["role"] or "Editor"
+        session["admin_must_change_password"] = bool(row["must_change_password"])
+    except Exception as exc:
+        app.logger.warning("Admin session refresh check failed: %s", exc)
+
+    return True
+
+
+def _admin_can_manage_team():
+    role = session.get("admin_role", "")
+    email = session.get("admin_email", "")
+    return role in ("Owner & Administrator", "Administrator") or _is_primary_owner(email)
 
 
 # ============================================================
@@ -3041,13 +3258,20 @@ def admin_login():
 
     next_url = request.args.get("next") or request.form.get("next") or ""
 
-    if admin_logged_in():
-
+    if admin_required():
+        if session.get("admin_must_change_password"):
+            return redirect(url_for("admin_account", setup="1"))
         return redirect(
             _safe_next_url(next_url)
         )
 
     error = ""
+    success_msg = ""
+    if request.args.get("reset") == "success":
+        success_msg = "Your password has been reset successfully. Sign in with your new password."
+    elif request.args.get("suspended") == "1":
+        error = "Your administrator access has been suspended. Please contact the primary owner."
+
     email_value = ""
     remember_checked = False
 
@@ -3064,6 +3288,7 @@ def admin_login():
             return render_template(
                 "admin-login.html",
                 error=error,
+                success_msg=success_msg,
                 email=email_value,
                 remember=remember_checked,
                 next_url=next_url
@@ -3075,31 +3300,596 @@ def admin_login():
             error = "Please enter a valid email address (e.g. name@domain.com)."
         else:
             admin_account = _verify_admin_credentials(email_value, password)
-            if admin_account:
+            if admin_account and admin_account.get("suspended"):
+                error = "Your dashboard access is currently suspended. Contact an administrator to restore access."
+                app.logger.warning("Suspended admin login blocked for %s", email_value)
+            elif admin_account:
                 _clear_failed_attempts(client_ip)
                 session["admin_logged_in"] = True
+                session["admin_user_id"] = admin_account["id"]
                 session["admin_email"] = admin_account["email"]
                 session["admin_name"] = admin_account["name"]
                 session["admin_role"] = admin_account["role"]
+                session["admin_must_change_password"] = admin_account.get("must_change_password", False)
                 session.permanent = remember_checked
 
                 app.logger.info("Admin login successful for %s", admin_account["email"])
 
+                if session["admin_must_change_password"]:
+                    return redirect(url_for("admin_account", setup="1"))
+
                 return redirect(
                     _safe_next_url(next_url)
                 )
-
-            _record_failed_attempt(client_ip)
-            error = "Invalid email address or password. Please check your credentials and try again."
-            app.logger.warning("Failed admin login attempt for email '%s' from %s", email_value, client_ip)
+            else:
+                _record_failed_attempt(client_ip)
+                error = "Invalid email address or password. Please check your credentials and try again."
+                app.logger.warning("Failed admin login attempt for email '%s' from %s", email_value, client_ip)
 
     return render_template(
         "admin-login.html",
         error=error,
+        success_msg=success_msg,
         email=email_value,
         remember=remember_checked,
         next_url=next_url
     )
+
+
+# ============================================================
+# ADMIN FORGOT PASSWORD & RESET PASSWORD
+# ============================================================
+
+@app.route("/admin/forgot-password", methods=["GET", "POST"])
+def admin_forgot_password():
+    if admin_required():
+        return redirect(url_for("admin_account"))
+
+    error = ""
+    submitted = False
+    email_value = ""
+    smtp_enabled = _smtp_is_configured()
+
+    if request.method == "POST":
+        email_value = request.form.get("email", "").strip()
+        if not email_value:
+            error = "Please enter your administrator email address."
+        elif not EMAIL_REGEX.match(email_value):
+            error = "Please enter a valid email address."
+        else:
+            submitted = True
+            try:
+                conn = get_db()
+                cur = conn.cursor()
+                cur.execute(
+                    "SELECT id, email, name, is_active FROM admin_users WHERE LOWER(email) = LOWER(?) LIMIT 1",
+                    (email_value.lower(),)
+                )
+                user_row = cur.fetchone()
+                conn.close()
+
+                if user_row and int(user_row["is_active"] if user_row["is_active"] is not None else 1) == 1:
+                    raw_token = _create_reset_token(
+                        user_row["id"],
+                        user_row["email"],
+                        purpose="self_reset",
+                        hours=1,
+                        created_by=user_row["email"]
+                    )
+                    reset_url = url_for("admin_reset_password", token=raw_token, _external=True)
+                    subject = "MotorNation Admin — Password Reset Request"
+                    text_body = (
+                        f"Hello {user_row['name']},\n\n"
+                        f"A password reset was requested for your MotorNation Admin account ({user_row['email']}).\n"
+                        f"Use the link below within 1 hour to set a new password:\n\n"
+                        f"{reset_url}\n\n"
+                        f"If you did not request this, you can safely ignore this message.\n"
+                    )
+                    sent, err_msg = _send_admin_email(user_row["email"], subject, text_body)
+                    app.logger.info(
+                        "Password reset token issued for %s (email_sent=%s)",
+                        user_row["email"],
+                        sent
+                    )
+            except Exception as exc:
+                app.logger.warning("Forgot password processing error: %s", exc)
+
+    return render_template(
+        "admin-forgot-password.html",
+        error=error,
+        submitted=submitted,
+        email=email_value,
+        smtp_enabled=smtp_enabled
+    )
+
+
+@app.route("/admin/reset-password/<token>", methods=["GET", "POST"])
+def admin_reset_password(token):
+    token_row = _get_valid_reset_token(token)
+    if not token_row:
+        return render_template(
+            "admin-reset-password.html",
+            token_valid=False,
+            error="This password reset link is invalid or has expired. Please request a new reset link."
+        ), 400
+
+    error = ""
+    if request.method == "POST":
+        new_password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        pwd_error = _validate_password_strength(new_password)
+        if pwd_error:
+            error = pwd_error
+        elif new_password != confirm_password:
+            error = "Passwords do not match. Please enter the same password twice."
+        else:
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute(
+                "UPDATE admin_users SET password_hash = ?, must_change_password = 0 WHERE id = ?",
+                (generate_password_hash(new_password), token_row["user_id"])
+            )
+            cur.execute(
+                "UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (token_row["id"],)
+            )
+            conn.commit()
+            conn.close()
+
+            app.logger.info("Password reset completed for %s", token_row["email"])
+            return redirect(url_for("admin_login", reset="success"))
+
+    return render_template(
+        "admin-reset-password.html",
+        token_valid=True,
+        token=token,
+        target_email=token_row["email"],
+        target_name=token_row["user_name"],
+        purpose=token_row["purpose"],
+        error=error
+    )
+
+
+# ============================================================
+# ADMIN ACCOUNT & SELF-SERVICE PASSWORD CHANGE
+# ============================================================
+
+@app.route("/admin/account", methods=["GET", "POST"])
+def admin_account():
+    if not admin_required():
+        return redirect(url_for("admin_login", next=request.path))
+
+    admin_email = session.get("admin_email", ADMIN_EMAIL)
+    is_setup = request.args.get("setup") == "1" or bool(session.get("admin_must_change_password"))
+    error = ""
+    success = ""
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, email, name, role, password_hash, must_change_password, last_login_at, created_at FROM admin_users WHERE LOWER(email) = LOWER(?) LIMIT 1",
+        (admin_email,)
+    )
+    account = cur.fetchone()
+
+    if request.method == "POST":
+        action = request.form.get("action", "password")
+
+        if action == "profile" and not is_setup:
+            new_name = request.form.get("name", "").strip()
+            if not new_name:
+                error = "Display name cannot be empty."
+            else:
+                cur.execute(
+                    "UPDATE admin_users SET name = ? WHERE id = ?",
+                    (new_name, account["id"])
+                )
+                conn.commit()
+                session["admin_name"] = new_name
+                success = "Your display name has been updated."
+        else:
+            current_password = request.form.get("current_password", "")
+            new_password = request.form.get("new_password", "")
+            confirm_password = request.form.get("confirm_password", "")
+
+            if not current_password:
+                error = "Please enter your current password."
+            elif not check_password_hash(account["password_hash"], current_password) and not (
+                _is_primary_owner(admin_email)
+                and ADMIN_PASSWORD != "admin123"
+                and hmac.compare_digest(current_password, ADMIN_PASSWORD)
+            ):
+                error = "Your current password is incorrect."
+            else:
+                pwd_error = _validate_password_strength(new_password)
+                if pwd_error:
+                    error = pwd_error
+                elif new_password != confirm_password:
+                    error = "New password and confirmation do not match."
+                elif new_password == current_password:
+                    error = "New password must be different from your current password."
+                else:
+                    cur.execute(
+                        "UPDATE admin_users SET password_hash = ?, must_change_password = 0 WHERE id = ?",
+                        (generate_password_hash(new_password), account["id"])
+                    )
+                    conn.commit()
+                    session["admin_must_change_password"] = False
+                    app.logger.info("Admin %s updated their password.", admin_email)
+
+                    cur.execute(
+                        "SELECT id, email, name, role, password_hash, must_change_password, last_login_at, created_at FROM admin_users WHERE id = ?",
+                        (account["id"],)
+                    )
+                    account = cur.fetchone()
+                    conn.close()
+
+                    if is_setup:
+                        return redirect(url_for("admin_dashboard"))
+                    success = "Your password has been changed successfully."
+                    return render_template(
+                        "admin-account.html",
+                        account=account,
+                        is_setup=False,
+                        can_manage_team=_admin_can_manage_team(),
+                        error="",
+                        success=success
+                    )
+
+        cur.execute(
+            "SELECT id, email, name, role, password_hash, must_change_password, last_login_at, created_at FROM admin_users WHERE LOWER(email) = LOWER(?) LIMIT 1",
+            (admin_email,)
+        )
+        account = cur.fetchone()
+
+    conn.close()
+
+    return render_template(
+        "admin-account.html",
+        account=account,
+        is_setup=is_setup,
+        can_manage_team=_admin_can_manage_team(),
+        error=error,
+        success=success
+    )
+
+
+# ============================================================
+# ADMIN TEAM & ACCESS MANAGEMENT
+# ============================================================
+
+@app.route("/admin/users")
+def admin_users():
+    if not admin_required():
+        return redirect(url_for("admin_login", next=request.path))
+
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
+
+    if not _admin_can_manage_team():
+        return redirect(url_for("admin_dashboard", access_error="1"))
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT id, email, name, role, is_active, must_change_password, invited_by, last_login_at, created_at
+        FROM admin_users
+        ORDER BY
+            CASE WHEN LOWER(email) = LOWER(?) THEN 0 ELSE 1 END,
+            CASE role WHEN 'Owner & Administrator' THEN 0 WHEN 'Administrator' THEN 1 ELSE 2 END,
+            created_at DESC
+        """,
+        (ADMIN_EMAIL,)
+    )
+    users = cur.fetchall()
+    conn.close()
+
+    active_count = sum(1 for u in users if int(u["is_active"] if u["is_active"] is not None else 1) == 1)
+    suspended_count = len(users) - active_count
+
+    generated_link = session.pop("admin_generated_link", None)
+    notice = session.pop("admin_users_notice", None)
+    error = session.pop("admin_users_error", None)
+
+    return render_template(
+        "admin-users.html",
+        users=users,
+        total_users=len(users),
+        active_users=active_count,
+        suspended_users=suspended_count,
+        primary_owner_email=ADMIN_EMAIL,
+        current_email=session.get("admin_email", ADMIN_EMAIL),
+        current_role=session.get("admin_role", "Owner & Administrator"),
+        smtp_enabled=_smtp_is_configured(),
+        generated_link=generated_link,
+        notice=notice,
+        error=error
+    )
+
+
+@app.route("/admin/users/invite", methods=["POST"])
+def admin_invite_user():
+    if not admin_required():
+        return redirect(url_for("admin_login"))
+    if not _admin_can_manage_team():
+        return redirect(url_for("admin_dashboard", access_error="1"))
+
+    name = request.form.get("name", "").strip()
+    email = request.form.get("email", "").strip().lower()
+    role = request.form.get("role", "Editor").strip()
+    setup_mode = request.form.get("setup_mode", "link").strip()
+    temp_password = request.form.get("temp_password", "")
+    require_change = request.form.get("require_change") == "on"
+    invited_by = session.get("admin_email", ADMIN_EMAIL)
+
+    if role not in ("Administrator", "Editor"):
+        role = "Editor"
+
+    if not name or not email:
+        session["admin_users_error"] = "Please provide both a full name and email address."
+        return redirect(url_for("admin_users"))
+
+    if not EMAIL_REGEX.match(email):
+        session["admin_users_error"] = "Please enter a valid email address."
+        return redirect(url_for("admin_users"))
+
+    if setup_mode == "temp_password":
+        pwd_err = _validate_password_strength(temp_password)
+        if pwd_err:
+            session["admin_users_error"] = pwd_err
+            return redirect(url_for("admin_users"))
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id FROM admin_users WHERE LOWER(email) = LOWER(?)", (email,))
+    if cur.fetchone():
+        conn.close()
+        session["admin_users_error"] = f"An administrator account already exists for {email}."
+        return redirect(url_for("admin_users"))
+
+    if setup_mode == "temp_password":
+        pwd_hash = generate_password_hash(temp_password)
+        must_change = 1 if require_change else 0
+    else:
+        pwd_hash = generate_password_hash(secrets.token_urlsafe(32))
+        must_change = 1
+
+    cur.execute(
+        """
+        INSERT INTO admin_users (email, name, role, password_hash, is_active, must_change_password, invited_by)
+        VALUES (?, ?, ?, ?, 1, ?, ?)
+        """,
+        (email, name, role, pwd_hash, must_change, invited_by)
+    )
+    new_user_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+
+    app.logger.info("Admin %s granted %s access to %s", invited_by, role, email)
+
+    if setup_mode == "link":
+        raw_token = _create_reset_token(new_user_id, email, purpose="invite", hours=24, created_by=invited_by)
+        setup_url = url_for("admin_reset_password", token=raw_token, _external=True)
+        email_sent, _ = _send_admin_email(
+            email,
+            "You've been granted access to MotorNation Admin",
+            f"Hello {name},\n\n{invited_by} has granted you {role} access to the MotorNation Admin Console.\n"
+            f"Use this private 24-hour setup link to create your password and sign in:\n\n{setup_url}\n"
+        )
+        session["admin_generated_link"] = {
+            "title": f"Dashboard Setup Link for {name}",
+            "email": email,
+            "role": role,
+            "url": setup_url,
+            "expires_note": "Valid for 24 hours · Single-use",
+            "email_sent": email_sent
+        }
+        session["admin_users_notice"] = f"Access granted for {name} ({email})."
+    else:
+        login_url = url_for("admin_login", _external=True)
+        email_sent, _ = _send_admin_email(
+            email,
+            "Your MotorNation Admin Account Credentials",
+            f"Hello {name},\n\n{invited_by} has granted you {role} access to the MotorNation Admin Console.\n"
+            f"Sign in at: {login_url}\nEmail: {email}\nTemporary Password: {temp_password}\n"
+        )
+        session["admin_generated_link"] = {
+            "title": f"Credentials Ready for {name}",
+            "email": email,
+            "role": role,
+            "url": login_url,
+            "temp_password": temp_password,
+            "expires_note": "User must change password on first sign-in" if must_change else "Active immediately",
+            "email_sent": email_sent
+        }
+        session["admin_users_notice"] = f"Account created for {name} ({email}) as {role}."
+
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/users/<int:user_id>/reset-link", methods=["POST"])
+def admin_user_reset_link(user_id):
+    if not admin_required():
+        return redirect(url_for("admin_login"))
+    if not _admin_can_manage_team():
+        return redirect(url_for("admin_dashboard", access_error="1"))
+
+    mode = request.form.get("mode", "link")
+    temp_password = request.form.get("temp_password", "")
+    actor_email = session.get("admin_email", ADMIN_EMAIL)
+
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, email, name, role, is_active FROM admin_users WHERE id = ?", (user_id,))
+    target = cur.fetchone()
+    if not target:
+        conn.close()
+        session["admin_users_error"] = "Administrator user not found."
+        return redirect(url_for("admin_users"))
+
+    if mode == "temp_password":
+        pwd_err = _validate_password_strength(temp_password)
+        if pwd_err:
+            conn.close()
+            session["admin_users_error"] = pwd_err
+            return redirect(url_for("admin_users"))
+
+        cur.execute(
+            "UPDATE admin_users SET password_hash = ?, must_change_password = 1 WHERE id = ?",
+            (generate_password_hash(temp_password), target["id"])
+        )
+        conn.commit()
+        conn.close()
+
+        login_url = url_for("admin_login", _external=True)
+        email_sent, _ = _send_admin_email(
+            target["email"],
+            "MotorNation Admin — Temporary Password Issued",
+            f"Hello {target['name']},\n\nAn administrator issued a temporary password for your MotorNation Admin account.\n"
+            f"Sign in at: {login_url}\nEmail: {target['email']}\nTemporary Password: {temp_password}\n"
+        )
+        session["admin_generated_link"] = {
+            "title": f"Temporary Password Set for {target['name']}",
+            "email": target["email"],
+            "role": target["role"],
+            "url": login_url,
+            "temp_password": temp_password,
+            "expires_note": "User will be prompted to set a new password upon sign-in",
+            "email_sent": email_sent
+        }
+        session["admin_users_notice"] = f"Temporary password issued for {target['email']}."
+    else:
+        conn.close()
+        raw_token = _create_reset_token(
+            target["id"],
+            target["email"],
+            purpose="admin_reset",
+            hours=1,
+            created_by=actor_email
+        )
+        reset_url = url_for("admin_reset_password", token=raw_token, _external=True)
+        email_sent, _ = _send_admin_email(
+            target["email"],
+            "MotorNation Admin — Password Reset Link",
+            f"Hello {target['name']},\n\n{actor_email} generated a password reset link for your MotorNation Admin account.\n"
+            f"Reset your password within 1 hour here:\n\n{reset_url}\n"
+        )
+        session["admin_generated_link"] = {
+            "title": f"One-Time Password Reset Link for {target['name']}",
+            "email": target["email"],
+            "role": target["role"],
+            "url": reset_url,
+            "expires_note": "Valid for 1 hour · Single-use",
+            "email_sent": email_sent
+        }
+        session["admin_users_notice"] = f"One-time password reset link generated for {target['email']}."
+
+    app.logger.info("Admin %s initiated password reset (%s) for %s", actor_email, mode, target["email"])
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/users/<int:user_id>/role", methods=["POST"])
+def admin_user_update_role(user_id):
+    if not admin_required():
+        return redirect(url_for("admin_login"))
+    if not _admin_can_manage_team():
+        return redirect(url_for("admin_dashboard", access_error="1"))
+
+    new_role = request.form.get("role", "").strip()
+    if new_role not in ("Administrator", "Editor"):
+        session["admin_users_error"] = "Invalid role selected."
+        return redirect(url_for("admin_users"))
+
+    current_email = (session.get("admin_email") or "").strip().lower()
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, email, name, role FROM admin_users WHERE id = ?", (user_id,))
+    target = cur.fetchone()
+
+    if not target:
+        conn.close()
+        session["admin_users_error"] = "User not found."
+        return redirect(url_for("admin_users"))
+
+    if _is_primary_owner(target["email"]) or target["email"].strip().lower() == current_email:
+        conn.close()
+        session["admin_users_error"] = "You cannot change the role of the primary owner or your own active session."
+        return redirect(url_for("admin_users"))
+
+    cur.execute("UPDATE admin_users SET role = ? WHERE id = ?", (new_role, user_id))
+    conn.commit()
+    conn.close()
+    session["admin_users_notice"] = f"Updated {target['name']}'s role to {new_role}."
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/users/<int:user_id>/toggle-status", methods=["POST"])
+def admin_user_toggle_status(user_id):
+    if not admin_required():
+        return redirect(url_for("admin_login"))
+    if not _admin_can_manage_team():
+        return redirect(url_for("admin_dashboard", access_error="1"))
+
+    current_email = (session.get("admin_email") or "").strip().lower()
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, email, name, is_active FROM admin_users WHERE id = ?", (user_id,))
+    target = cur.fetchone()
+
+    if not target:
+        conn.close()
+        session["admin_users_error"] = "User not found."
+        return redirect(url_for("admin_users"))
+
+    if _is_primary_owner(target["email"]) or target["email"].strip().lower() == current_email:
+        conn.close()
+        session["admin_users_error"] = "You cannot suspend the primary owner or your own account."
+        return redirect(url_for("admin_users"))
+
+    next_status = 0 if int(target["is_active"] if target["is_active"] is not None else 1) == 1 else 1
+    cur.execute("UPDATE admin_users SET is_active = ? WHERE id = ?", (next_status, user_id))
+    conn.commit()
+    conn.close()
+
+    status_label = "reactivated" if next_status == 1 else "suspended"
+    app.logger.info("Admin %s %s access for %s", current_email, status_label, target["email"])
+    session["admin_users_notice"] = f"Dashboard access {status_label} for {target['email']}."
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/users/<int:user_id>/delete", methods=["POST"])
+def admin_user_delete(user_id):
+    if not admin_required():
+        return redirect(url_for("admin_login"))
+    if not _admin_can_manage_team():
+        return redirect(url_for("admin_dashboard", access_error="1"))
+
+    current_email = (session.get("admin_email") or "").strip().lower()
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id, email, name FROM admin_users WHERE id = ?", (user_id,))
+    target = cur.fetchone()
+
+    if not target:
+        conn.close()
+        session["admin_users_error"] = "User not found."
+        return redirect(url_for("admin_users"))
+
+    if _is_primary_owner(target["email"]) or target["email"].strip().lower() == current_email:
+        conn.close()
+        session["admin_users_error"] = "You cannot remove the primary owner or your own account."
+        return redirect(url_for("admin_users"))
+
+    cur.execute("DELETE FROM password_reset_tokens WHERE user_id = ?", (user_id,))
+    cur.execute("DELETE FROM admin_users WHERE id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+
+    app.logger.info("Admin %s removed dashboard user %s", current_email, target["email"])
+    session["admin_users_notice"] = f"Removed dashboard access for {target['email']}."
+    return redirect(url_for("admin_users"))
 
 
 # ============================================================
@@ -3111,9 +3901,7 @@ def admin_login():
 )
 def admin_logout():
 
-    for key in ("admin_logged_in", "admin_email", "admin_name", "admin_role"):
-        session.pop(key, None)
-    session.permanent = False
+    _clear_admin_session()
 
     return redirect(
         url_for(
@@ -3139,6 +3927,9 @@ def admin_dashboard():
                 next=request.path
             )
         )
+
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
 
     search = request.args.get(
         "q",
@@ -3318,7 +4109,18 @@ def admin_dashboard():
         cursor.fetchone()[0]
     )
 
+    cursor.execute(
+        "SELECT COUNT(*) FROM admin_users WHERE is_active = 1"
+    )
+    team_count = cursor.fetchone()[0]
+
     connection.close()
+
+    access_error = (
+        "Only Owner & Administrator roles can manage team members and access permissions."
+        if request.args.get("access_error") == "1"
+        else ""
+    )
 
     return render_template(
         "admin.html",
@@ -3341,7 +4143,15 @@ def admin_dashboard():
 
         admin_email=session.get("admin_email", ADMIN_EMAIL),
 
-        admin_name=session.get("admin_name", ADMIN_NAME)
+        admin_name=session.get("admin_name", ADMIN_NAME),
+
+        admin_role=session.get("admin_role", "Owner & Administrator"),
+
+        can_manage_team=_admin_can_manage_team(),
+
+        team_count=team_count,
+
+        access_error=access_error
     )
 
 
@@ -3511,6 +4321,9 @@ def admin_add_vehicle():
             )
         )
 
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
+
     error = ""
 
     if request.method == "POST":
@@ -3642,6 +4455,9 @@ def admin_edit_vehicle(
                 next=request.path
             )
         )
+
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
 
     if vehicle_id is None:
         try:
@@ -3807,6 +4623,9 @@ def admin_delete_vehicle(
                 "admin_login"
             )
         )
+
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
 
     connection = get_db()
 

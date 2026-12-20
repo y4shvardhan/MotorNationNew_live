@@ -29,10 +29,26 @@ MotorNation Owner Dashboard
             </div>
 
             <div class="admin-topbar-user">
-                <div class="admin-user-pill" title="Signed in administrator">
+                <div class="admin-user-pill" title="Signed in account">
                     <span class="admin-user-dot"></span>
                     <span>{{ admin_email or 'admin@motornation.com' }}</span>
+                    <span class="admin-role-tag">{{ admin_role or 'Administrator' }}</span>
                 </div>
+                {% if can_manage_team %}
+                <a
+                    href="{{ url_for('admin_users') }}"
+                    class="admin-nav-btn admin-nav-btn-accent"
+                >
+                    <span>Team &amp; Access</span>
+                    <span class="admin-count-chip">{{ team_count or 1 }}</span>
+                </a>
+                {% endif %}
+                <a
+                    href="{{ url_for('admin_account') }}"
+                    class="admin-nav-btn"
+                >
+                    Account &amp; Password
+                </a>
                 <a
                     href="{{ url_for('admin_logout') }}"
                     class="admin-logout"
@@ -42,6 +58,12 @@ MotorNation Owner Dashboard
             </div>
 
         </div>
+
+        {% if access_error %}
+        <div class="admin-banner-error" role="alert">
+            {{ access_error }}
+        </div>
+        {% endif %}
 
 
         <!-- =================================================
@@ -343,6 +365,70 @@ MotorNation Owner Dashboard
 .admin-logout:hover {
     border-color: var(--primary);
     color: var(--primary);
+}
+
+.admin-role-tag {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.admin-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border: 1px solid var(--border-dark);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.88rem;
+    transition: border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.admin-nav-btn:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+    transform: translateY(-1px);
+}
+
+.admin-nav-btn-accent {
+    background: rgba(56, 213, 223, 0.1);
+    border-color: rgba(56, 213, 223, 0.35);
+    color: var(--cyan);
+}
+
+.admin-count-chip {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--cyan);
+    color: #06080a;
+    font-size: 0.74rem;
+    font-weight: 900;
+}
+
+.admin-banner-error {
+    margin-bottom: 22px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    background: rgba(225, 29, 46, 0.14);
+    border: 1px solid rgba(225, 29, 46, 0.35);
+    color: #fca5a5;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+[data-theme="light"] .admin-banner-error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
 }
 
 .admin-stats {

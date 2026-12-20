@@ -41,6 +41,16 @@ Admin Sign In — MotorNation
 
             </div>
 
+            {% if success_msg %}
+            <div class="admin-auth-success" role="status">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                <span>{{ success_msg }}</span>
+            </div>
+            {% endif %}
+
             {% if error %}
             <div class="admin-auth-alert" role="alert">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -86,7 +96,7 @@ Admin Sign In — MotorNation
                 <div class="auth-field">
                     <div class="auth-label-row">
                         <label for="password">Password</label>
-                        <span class="auth-security-hint">Case-sensitive</span>
+                        <a href="{{ url_for('admin_forgot_password') }}" class="auth-forgot-link">Forgot password?</a>
                     </div>
                     <div class="auth-input-wrap">
                         <span class="auth-input-icon" aria-hidden="true">
@@ -318,6 +328,46 @@ Admin Sign In — MotorNation
     flex-shrink: 0;
     margin-top: 1px;
     color: var(--primary);
+}
+
+.admin-auth-success {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 22px;
+    padding: 13px 15px;
+    border-radius: 12px;
+    background: rgba(22, 163, 74, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #86efac;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+[data-theme="light"] .admin-auth-success {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+
+.admin-auth-success svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+    color: #22c55e;
+}
+
+.auth-forgot-link {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--primary);
+    text-decoration: none;
+    transition: opacity 0.2s ease;
+}
+
+.auth-forgot-link:hover {
+    text-decoration: underline;
+    opacity: 0.9;
 }
 
 .admin-auth-form {
