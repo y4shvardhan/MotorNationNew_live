@@ -1148,6 +1148,104 @@ window.activateVehicleTrim = function(trimData, btnEl) {
                 const verdictEl = document.querySelector(".mn-verdict-text");
                 if (verdictEl) verdictEl.textContent = verdict;
             }
+
+            // Lazy-render full review metadata, review text, and linked/brand news if present
+            const author = data.Author || data.author || "";
+            const wordCount = data["Word Count"] || data.wordCount || "";
+            const fullReview = data["Full Review Text"] || data.fullReview || "";
+            const reviewUrl = data["Review URL"] || data.reviewUrl || "";
+            const linkedNews = data["Linked News"] || data.linkedNews || [];
+            const brandNews = data["Brand News"] || data.brandNews || [];
+
+            if (author || wordCount || fullReview || reviewUrl || (Array.isArray(linkedNews) && linkedNews.length) || (Array.isArray(brandNews) && brandNews.length)) {
+                const verdictSection = document.getElementById("verdict");
+                if (verdictSection && !document.getElementById("mnLazyReviewSection")) {
+                    const section = document.createElement("section");
+                    section.className = "mn-section mn-light-section";
+                    section.id = "mnLazyReviewSection";
+
+                    const inner = document.createElement("div");
+                    inner.className = "mn-section-inner";
+
+                    const label = document.createElement("span");
+                    label.className = "mn-label";
+                    label.textContent = "FULL REVIEW & NEWS";
+                    inner.appendChild(label);
+
+                    const heading = document.createElement("h2");
+                    heading.textContent = "Expert Review Details";
+                    inner.appendChild(heading);
+
+                    if (author || wordCount) {
+                        const meta = document.createElement("p");
+                        meta.className = "section-description";
+                        meta.style.marginBottom = "18px";
+                        const parts = [];
+                        if (author) parts.push(`By ${author}`);
+                        if (wordCount) parts.push(`${wordCount} words`);
+                        meta.textContent = parts.join(" · ");
+                        inner.appendChild(meta);
+                    }
+
+                    if (fullReview) {
+                        const reviewText = document.createElement("div");
+                        reviewText.className = "mn-body-text";
+                        reviewText.style.whiteSpace = "pre-line";
+                        reviewText.textContent = fullReview;
+                        inner.appendChild(reviewText);
+                    }
+
+                    const newsItems = []
+                        .concat(Array.isArray(linkedNews) ? linkedNews : [])
+                        .concat(Array.isArray(brandNews) ? brandNews : []);
+                    if (newsItems.length) {
+                        const newsHeading = document.createElement("h3");
+                        newsHeading.style.marginTop = "28px";
+                        newsHeading.textContent = "Related News";
+                        inner.appendChild(newsHeading);
+
+                        const ul = document.createElement("ul");
+                        newsItems.slice(0, 8).forEach(item => {
+                            const li = document.createElement("li");
+                            if (item && typeof item === "object") {
+                                const title = item.title || item.headline || item.name || "";
+                                const url = item.url || item.link || "";
+                                if (url && title) {
+                                    const a = document.createElement("a");
+                                    a.href = url;
+                                    a.target = "_blank";
+                                    a.rel = "noopener noreferrer";
+                                    a.textContent = title;
+                                    li.appendChild(a);
+                                } else {
+                                    li.textContent = title || JSON.stringify(item);
+                                }
+                            } else {
+                                li.textContent = String(item || "");
+                            }
+                            if (li.textContent) ul.appendChild(li);
+                        });
+                        if (ul.children.length) inner.appendChild(ul);
+                    }
+
+                    if (reviewUrl) {
+                        const btnWrap = document.createElement("div");
+                        btnWrap.style.marginTop = "20px";
+                        const a = document.createElement("a");
+                        a.href = reviewUrl;
+                        a.target = "_blank";
+                        a.rel = "noopener noreferrer";
+                        a.className = "mn-secondary-btn";
+                        a.style.textDecoration = "none";
+                        a.textContent = "Read Original Review ↗";
+                        btnWrap.appendChild(a);
+                        inner.appendChild(btnWrap);
+                    }
+
+                    section.appendChild(inner);
+                    verdictSection.insertAdjacentElement("afterend", section);
+                }
+            }
         })
         .catch(() => {
             // Silently keep server-rendered content if details JSON is absent.
