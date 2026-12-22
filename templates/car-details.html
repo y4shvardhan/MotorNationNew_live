@@ -1079,5 +1079,79 @@ window.activateVehicleTrim = function(trimData, btnEl) {
         window.MotorNationFavorites.updateAllButtons();
     }
 })();
+
+// Lazy-load extended per-car details/reviews/news without blocking SSR render.
+(function() {
+    const rawSlug = {{ (car.slug or '')|tojson }};
+    const makeModel = {{ ((car.make or '') ~ ' ' ~ (car.model or ''))|tojson }};
+    const fallbackId = {{ (car.id or car.vehicle_id or '')|tojson }};
+
+    function slugify(value) {
+        return String(value || "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+    }
+
+    const carId = rawSlug || slugify(makeModel) || String(fallbackId || "").trim();
+    if (!carId) return;
+
+    function toList(value) {
+        if (Array.isArray(value)) {
+            return value.map(v => String(v || "").trim()).filter(Boolean);
+        }
+        const text = String(value || "").trim();
+        if (!text) return [];
+        if (text.includes("\n")) return text.split("\n").map(s => s.replace(/^[\s•\-]+/, "").trim()).filter(Boolean);
+        if (text.includes(";")) return text.split(";").map(s => s.trim()).filter(Boolean);
+        return [text];
+    }
+
+    function replaceList(containerSelector, items) {
+        const container = document.querySelector(containerSelector);
+        if (!container || !items.length) return;
+        let ul = container.querySelector("ul");
+        if (!ul) {
+            const p = container.querySelector("p");
+            if (p) p.remove();
+            ul = document.createElement("ul");
+            container.appendChild(ul);
+        }
+        ul.innerHTML = "";
+        items.forEach(item => {
+            const li = document.createElement("li");
+            li.textContent = item;
+            ul.appendChild(li);
+        });
+    }
+
+    fetch(`/static/data/details/${encodeURIComponent(carId)}.json`, { cache: "default" })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+            if (!data || typeof data !== "object") return;
+
+            const summary = data.summary || data.Summary || data.description || data.Description || "";
+            if (summary) {
+                const bodyTextEl = document.querySelector(".mn-body-text");
+                if (bodyTextEl) bodyTextEl.textContent = summary;
+            }
+
+            const highs = toList(data.highs || data.Highs || data.pros || data.Pros || data["Pros (Highs)"]);
+            if (highs.length) replaceList(".mn-pros", highs);
+
+            const lows = toList(data.lows || data.Lows || data.cons || data.Cons || data["Cons (Lows)"]);
+            if (lows.length) replaceList(".mn-cons", lows);
+
+            const verdict = data.verdict || data.Verdict || data.finalWord || data["Final Word"] || "";
+            if (verdict) {
+                const verdictEl = document.querySelector(".mn-verdict-text");
+                if (verdictEl) verdictEl.textContent = verdict;
+            }
+        })
+        .catch(() => {
+            // Silently keep server-rendered content if details JSON is absent.
+        });
+})();
 </script>
 {% endblock %}
