@@ -12,6 +12,12 @@ services:
       - key: MOTORNATION_SECRET_KEY
         generateValue: true
       - key: MOTORNATION_ADMIN_EMAIL
-        value: admin@motornation.com
+        value: parthvyawahare@motornationgroup.com
+      - key: MOTORNATION_LOGIN_NOTIFY_EMAIL
+        value: parthvyawahare@motornationgroup.com
+      - key: MOTORNATION_SMTP_HOST
+        value: smtp.gmail.com
+      - key: MOTORNATION_SMTP_PORT
+        value: "587"
       - key: MOTORNATION_ADMIN_PASSWORD
         value: admin123

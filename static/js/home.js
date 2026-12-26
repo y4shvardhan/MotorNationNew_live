@@ -11,7 +11,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderSkeletonCards("ev-cars", 4);
     initHeroSearch();
     loadHomepageCars();
-    initEngineSound();
 });
 
 
@@ -988,10 +987,8 @@ window.MotorNationHome = {
 
 
 /* =========================================================
-   ENGINE ACCELERATION SOUND & TORQUE ENTRANCE ANIMATION
+   TORQUE ENTRANCE ANIMATION (startup audio removed)
 ========================================================= */
-
-let hasPlayedEntranceSound = false;
 
 function triggerTorqueAnimation() {
     const overlay = document.getElementById("torqueOverlay");
@@ -1002,72 +999,4 @@ function triggerTorqueAnimation() {
     setTimeout(() => {
         overlay.classList.remove("torque-acceleration-active");
     }, 1600);
-}
-
-function playArrivalSound() {
-    const audio = document.getElementById("engineAudio");
-    if (!audio) return;
-
-    triggerTorqueAnimation();
-    audio.currentTime = 0;
-
-    // Enforce 5-second max duration
-    const onTimeUpdate = () => {
-        if (audio.currentTime >= 5.0) {
-            audio.pause();
-            audio.removeEventListener("timeupdate", onTimeUpdate);
-        }
-    };
-    audio.addEventListener("timeupdate", onTimeUpdate);
-
-    const playPromise = audio.play();
-    if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-            console.log("Arrival audio waiting for interaction:", err);
-        });
-    }
-}
-
-function initEngineSound() {
-    const tryEntranceSound = () => {
-        if (hasPlayedEntranceSound) return;
-        hasPlayedEntranceSound = true;
-        playArrivalSound();
-        removeUserGestureListeners();
-    };
-
-    const removeUserGestureListeners = () => {
-        window.removeEventListener("click", tryEntranceSound);
-        window.removeEventListener("scroll", tryEntranceSound);
-        window.removeEventListener("keydown", tryEntranceSound);
-        window.removeEventListener("touchstart", tryEntranceSound);
-    };
-
-    // Try playing immediately upon page entry
-    setTimeout(() => {
-        const audio = document.getElementById("engineAudio");
-        if (audio) {
-            audio.currentTime = 0;
-            const p = audio.play();
-            if (p !== undefined) {
-                p.then(() => {
-                    hasPlayedEntranceSound = true;
-                    triggerTorqueAnimation();
-                    const onTimeUpdate = () => {
-                        if (audio.currentTime >= 5.0) {
-                            audio.pause();
-                            audio.removeEventListener("timeupdate", onTimeUpdate);
-                        }
-                    };
-                    audio.addEventListener("timeupdate", onTimeUpdate);
-                }).catch(() => {
-                    // Browser requires user interaction: listen for first touch/click/scroll
-                    window.addEventListener("click", tryEntranceSound, { once: true });
-                    window.addEventListener("scroll", tryEntranceSound, { once: true });
-                    window.addEventListener("keydown", tryEntranceSound, { once: true });
-                    window.addEventListener("touchstart", tryEntranceSound, { once: true });
-                });
-            }
-        }
-    }, 300);
 }

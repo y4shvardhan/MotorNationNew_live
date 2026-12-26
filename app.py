@@ -19,6 +19,8 @@ import time
 import secrets
 import hashlib
 import smtplib
+import threading
+import html
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -575,7 +577,12 @@ def get_trims_and_range_for_car(car):
 
 ADMIN_EMAIL = os.environ.get(
     "MOTORNATION_ADMIN_EMAIL",
-    "admin@motornation.com"
+    "parthvyawahare@motornationgroup.com"
+).strip().lower()
+
+LOGIN_NOTIFY_EMAIL = os.environ.get(
+    "MOTORNATION_LOGIN_NOTIFY_EMAIL",
+    ADMIN_EMAIL
 ).strip().lower()
 
 ADMIN_PASSWORD = os.environ.get(
@@ -829,19 +836,32 @@ def ensure_database_structure():
     )
     existing_admin = cursor.fetchone()
     if existing_admin is None:
+        # Migrate legacy default admin email if it still exists
         cursor.execute(
-            """
-            INSERT INTO admin_users (email, name, role, password_hash, is_active, must_change_password, invited_by)
-            VALUES (?, ?, ?, ?, 1, 0, 'system')
-            """,
-            (
-                ADMIN_EMAIL,
-                ADMIN_NAME,
-                "Owner & Administrator",
-                generate_password_hash(ADMIN_PASSWORD)
-            )
+            "SELECT id FROM admin_users WHERE LOWER(email) = LOWER(?)",
+            ("admin@motornation.com",)
         )
-        app.logger.info("Seeded default admin user: %s", ADMIN_EMAIL)
+        legacy_admin = cursor.fetchone()
+        if legacy_admin is not None:
+            cursor.execute(
+                "UPDATE admin_users SET email = ?, role = 'Owner & Administrator' WHERE id = ?",
+                (ADMIN_EMAIL, legacy_admin["id"])
+            )
+            app.logger.info("Migrated default admin user to: %s", ADMIN_EMAIL)
+        else:
+            cursor.execute(
+                """
+                INSERT INTO admin_users (email, name, role, password_hash, is_active, must_change_password, invited_by)
+                VALUES (?, ?, ?, ?, 1, 0, 'system')
+                """,
+                (
+                    ADMIN_EMAIL,
+                    ADMIN_NAME,
+                    "Owner & Administrator",
+                    generate_password_hash(ADMIN_PASSWORD)
+                )
+            )
+            app.logger.info("Seeded default admin user: %s", ADMIN_EMAIL)
 
     connection.commit()
 
@@ -3107,6 +3127,59 @@ def _send_admin_email(to_email, subject, text_body, html_body=None):
         return False, str(exc)
 
 
+def _send_login_notification(account, client_ip, user_agent):
+    """Send an asynchronous email alert to LOGIN_NOTIFY_EMAIL on every successful admin login."""
+    recipient = (LOGIN_NOTIFY_EMAIL or ADMIN_EMAIL or "").strip()
+    if not recipient or not _smtp_is_configured():
+        app.logger.info(
+            "Login notification skipped (SMTP not configured) for %s from %s",
+            account.get("email"),
+            client_ip,
+        )
+        return
+
+    login_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    acct_email = account.get("email") or "unknown"
+    acct_name = account.get("name") or "Administrator"
+    acct_role = account.get("role") or "Administrator"
+    ua_text = (user_agent or "Unknown browser")[:300]
+
+    subject = f"MotorNation Login Alert: {acct_email}"
+    text_body = (
+        "A new login to the MotorNation admin dashboard occurred.\n\n"
+        f"Account:   {acct_email}\n"
+        f"Name:      {acct_name}\n"
+        f"Role:      {acct_role}\n"
+        f"Time:      {login_time}\n"
+        f"IP:        {client_ip}\n"
+        f"Device:    {ua_text}\n\n"
+        "If this was not you, change your password immediately."
+    )
+    html_body = f"""
+    <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 560px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+      <h2 style="margin: 0 0 8px 0; color: #e11d2e;">MotorNation Login Alert</h2>
+      <p style="margin: 0 0 16px 0; color: #475569;">A successful sign-in just occurred on your MotorNation website.</p>
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+        <tr><td style="padding: 6px 0; color: #64748b; width: 100px;"><strong>Account</strong></td><td style="padding: 6px 0;">{html.escape(acct_email)}</td></tr>
+        <tr><td style="padding: 6px 0; color: #64748b;"><strong>Name</strong></td><td style="padding: 6px 0;">{html.escape(acct_name)}</td></tr>
+        <tr><td style="padding: 6px 0; color: #64748b;"><strong>Role</strong></td><td style="padding: 6px 0;">{html.escape(acct_role)}</td></tr>
+        <tr><td style="padding: 6px 0; color: #64748b;"><strong>Time</strong></td><td style="padding: 6px 0;">{html.escape(login_time)}</td></tr>
+        <tr><td style="padding: 6px 0; color: #64748b;"><strong>IP Address</strong></td><td style="padding: 6px 0;">{html.escape(str(client_ip))}</td></tr>
+        <tr><td style="padding: 6px 0; color: #64748b;"><strong>Device</strong></td><td style="padding: 6px 0;">{html.escape(ua_text)}</td></tr>
+      </table>
+      <p style="margin: 18px 0 0 0; font-size: 13px; color: #64748b;">If this wasn't you, reset your password immediately from the admin dashboard.</p>
+    </div>
+    """
+
+    def _worker():
+        try:
+            _send_admin_email(recipient, subject, text_body, html_body)
+        except Exception as exc:
+            app.logger.warning("Async login notification failed: %s", exc)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 def _clear_admin_session():
     for key in (
         "admin_logged_in",
@@ -3314,6 +3387,11 @@ def admin_login():
                 session.permanent = remember_checked
 
                 app.logger.info("Admin login successful for %s", admin_account["email"])
+                _send_login_notification(
+                    admin_account,
+                    client_ip,
+                    request.headers.get("User-Agent", "")
+                )
 
                 if session["admin_must_change_password"]:
                     return redirect(url_for("admin_account", setup="1"))
