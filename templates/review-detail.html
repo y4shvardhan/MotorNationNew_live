@@ -34,6 +34,7 @@
                     </div>
 
                     <!-- Quick Specs Ribbon -->
+                    {% if site_settings is not defined or site_settings.show_review_specs_ribbon %}
                     <div class="review-specs-ribbon">
                         {% if car.horsepower %}
                             <span class="mn-spec-pill">⚡ {{ car.horsepower|int }} hp</span>
@@ -53,6 +54,7 @@
                             <span class="mn-spec-pill">⛽ {{ car.mpg }} MPG</span>
                         {% endif %}
                     </div>
+                    {% endif %}
                 </div>
 
                 <!-- STICKY SECTION NAVIGATION -->

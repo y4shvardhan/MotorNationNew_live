@@ -44,6 +44,12 @@ MotorNation Owner Dashboard
                 </a>
                 {% endif %}
                 <a
+                    href="{{ url_for('admin_settings') }}"
+                    class="admin-nav-btn admin-nav-btn-accent"
+                >
+                    Website Settings
+                </a>
+                <a
                     href="{{ url_for('admin_account') }}"
                     class="admin-nav-btn"
                 >

@@ -12,7 +12,7 @@
 
     <meta
         name="description"
-        content="MotorNation — Research, compare and discover new cars in the United States."
+        content="{{ site_settings.meta_description if site_settings is defined else 'MotorNation — Research, compare and discover new cars in the United States.' }}"
     >
 
     <meta
@@ -71,7 +71,7 @@
             >
 
                 <span class="logo-text">
-                    MotorNation
+                    {{ site_settings.site_name if site_settings is defined else 'MotorNation' }}
                 </span>
 
                 <span class="logo-stripes">
@@ -158,6 +158,15 @@
 
     </header>
 
+    {% if site_settings is defined and site_settings.announcement_enabled and site_settings.announcement_text %}
+    <div style="background: linear-gradient(90deg, #b91c1c, #ef4444); color: #fff; text-align: center; padding: 0.55rem 1rem; font-size: 0.9rem; font-weight: 600;">
+        {% if site_settings.announcement_url %}
+            <a href="{{ site_settings.announcement_url }}" style="color: #fff; text-decoration: underline;">{{ site_settings.announcement_text }}</a>
+        {% else %}
+            {{ site_settings.announcement_text }}
+        {% endif %}
+    </div>
+    {% endif %}
 
     <!-- =========================================
          MAIN CONTENT
@@ -182,12 +191,11 @@
             <div class="footer-brand">
 
                 <h3>
-                    MotorNation
+                    {{ site_settings.site_name if site_settings is defined else 'MotorNation' }}
                 </h3>
 
                 <p>
-                    Research, compare and discover
-                    new vehicles in the USA.
+                    {{ site_settings.site_tagline if site_settings is defined else 'Research, compare and discover new vehicles in the USA.' }}
                 </p>
 
             </div>
@@ -223,7 +231,7 @@
                 </h4>
 
                 <a
-                    href="https://www.youtube.com/@motornationofficial"
+                    href="{{ site_settings.youtube_url if (site_settings is defined and site_settings.youtube_url) else 'https://www.youtube.com/@motornationofficial' }}"
                     target="_blank"
                 >
                     YouTube Channel
@@ -236,8 +244,7 @@
         <div class="footer-bottom">
 
             <p>
-                © 2026 MotorNation.
-                All rights reserved.
+                {{ site_settings.footer_copyright if site_settings is defined else '© 2026 MotorNation. All rights reserved.' }}
             </p>
 
         </div>

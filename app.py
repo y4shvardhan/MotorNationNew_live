@@ -4794,12 +4794,167 @@ def internal_error(error):
 
 
 # ============================================================
+# SITE SETTINGS (ADMIN-EDITABLE WEBSITE CONTENT & LAYOUT)
+# ============================================================
+
+SITE_SETTING_BOOL_KEYS = {
+    "show_car_trim",
+    "show_quick_specs_pills",
+    "show_pill_hp",
+    "show_pill_drivetrain",
+    "show_pill_transmission",
+    "show_pill_mpg",
+    "show_pill_seating",
+    "show_car_description",
+    "show_car_gallery",
+    "show_review_specs_ribbon",
+    "announcement_enabled",
+}
+
+DEFAULT_SITE_SETTINGS = {
+    # Car Details Card & Review Card Display
+    "show_car_trim": "1",
+    "show_quick_specs_pills": "0",
+    "show_pill_hp": "1",
+    "show_pill_drivetrain": "1",
+    "show_pill_transmission": "1",
+    "show_pill_mpg": "1",
+    "show_pill_seating": "1",
+    "show_car_description": "1",
+    "show_car_gallery": "1",
+    "show_review_specs_ribbon": "1",
+    # Global Branding & Header / Footer
+    "site_name": "MotorNation",
+    "meta_description": "MotorNation — Research, compare and discover new cars in the United States.",
+    "site_tagline": "Research, compare and discover new vehicles in the USA.",
+    "footer_copyright": "© 2026 MotorNation. All rights reserved.",
+    "youtube_url": "https://www.youtube.com/@motornationofficial",
+    "announcement_enabled": "0",
+    "announcement_text": "",
+    "announcement_url": "",
+    # Homepage Hero & Top Picks
+    "hero_eyebrow": "NEW CARS · REVIEWS · COMPARISONS",
+    "hero_title_line1": "Find the right car",
+    "hero_title_accent": "for you.",
+    "hero_subtitle": "Research new cars, compare specifications, explore reviews and discover your next vehicle.",
+    "search_placeholder": "Search by make or model (e.g. Porsche, Integra, EV)...",
+    "search_button_text": "Search Cars",
+    "top_picks_eyebrow": "TOP PICKS",
+    "top_picks_title": "Top Picks",
+    "top_picks_description": "Premier vehicles dynamically curated from most-read road tests, reviews, and journalistic reports across MotorNation.",
+}
+
+
+def ensure_site_settings_table(conn=None):
+    own_conn = conn is None
+    if own_conn:
+        conn = get_db()
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS site_settings (
+                setting_key TEXT PRIMARY KEY,
+                setting_value TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        if own_conn:
+            conn.commit()
+    finally:
+        if own_conn:
+            conn.close()
+
+
+def get_site_settings():
+    raw = dict(DEFAULT_SITE_SETTINGS)
+    try:
+        conn = get_db()
+        ensure_site_settings_table(conn)
+        rows = conn.execute("SELECT setting_key, setting_value FROM site_settings").fetchall()
+        conn.close()
+        for row in rows:
+            k = row[0]
+            if k in DEFAULT_SITE_SETTINGS:
+                raw[k] = row[1] if row[1] is not None else ""
+    except Exception as exc:
+        app.logger.warning("Could not load site_settings: %s", exc)
+
+    parsed = {}
+    for k, v in raw.items():
+        if k in SITE_SETTING_BOOL_KEYS:
+            parsed[k] = str(v).strip().lower() in ("1", "true", "yes", "on")
+        else:
+            parsed[k] = str(v)
+    return parsed
+
+
+def save_site_settings(values_dict):
+    conn = get_db()
+    ensure_site_settings_table(conn)
+    for k in DEFAULT_SITE_SETTINGS:
+        val = values_dict.get(k, DEFAULT_SITE_SETTINGS[k])
+        if k in SITE_SETTING_BOOL_KEYS:
+            db_val = "1" if val in (True, "1", "true", "yes", "on") else "0"
+        else:
+            db_val = str(val).strip()
+        conn.execute(
+            """
+            INSERT INTO site_settings (setting_key, setting_value)
+            VALUES (?, ?)
+            ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
+            """,
+            (k, db_val),
+        )
+    conn.commit()
+    conn.close()
+
+
+@app.context_processor
+def inject_site_settings():
+    return {"site_settings": get_site_settings()}
+
+
+@app.route("/admin/settings", methods=["GET", "POST"])
+def admin_settings():
+    if not admin_required():
+        return redirect(url_for("admin_login", next=request.path))
+
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
+
+    saved_message = None
+    if request.method == "POST":
+        action = request.form.get("action", "save")
+        if action == "reset":
+            save_site_settings(DEFAULT_SITE_SETTINGS)
+            saved_message = "All website settings have been reset to defaults."
+        else:
+            updates = {}
+            for k in DEFAULT_SITE_SETTINGS:
+                if k in SITE_SETTING_BOOL_KEYS:
+                    updates[k] = request.form.get(k) == "1"
+                else:
+                    updates[k] = request.form.get(k, DEFAULT_SITE_SETTINGS[k]).strip()
+            save_site_settings(updates)
+            saved_message = "Website settings saved and applied live."
+
+    return render_template(
+        "admin-settings.html",
+        settings=get_site_settings(),
+        saved_message=saved_message,
+        admin_email=session.get("admin_email", "parthvyawahare@motornationgroup.com"),
+        admin_role=session.get("admin_role", "Administrator"),
+    )
+
+
+# ============================================================
 # STARTUP
 # ============================================================
 
 if __name__ == "__main__":
 
     ensure_database_structure()
+    ensure_site_settings_table()
 
     app.logger.info(
         "========================================"

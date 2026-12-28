@@ -14,6 +14,7 @@
         <div class="mn-car-hero-inner">
 
             <!-- INTERACTIVE VEHICLE GALLERY -->
+            {% if site_settings is not defined or site_settings.show_car_gallery %}
             <div class="mn-gallery-showcase" id="mnGalleryShowcase">
 
                 <!-- MAIN ACTIVE VIEW -->
@@ -112,6 +113,7 @@
                 {% endif %}
 
             </div>
+            {% endif %}
 
 
             <!-- INFORMATION -->
@@ -132,12 +134,56 @@
                     {{ car.model|default('Unknown Model') }}
                 </h1>
 
-                {% if car.trim %}
+                {% if car.trim and (site_settings is not defined or site_settings.show_car_trim) %}
                     <div class="mn-car-trim">
                         {{ car.trim }}
                     </div>
                 {% endif %}
 
+                {% if site_settings is defined and site_settings.show_quick_specs_pills %}
+                <!-- QUICK SPECS PILLS (Controlled from Admin -> Website Settings) -->
+                <div class="mn-hero-specs-pills">
+                    {% if car.horsepower and site_settings.show_pill_hp %}
+                        <span class="mn-spec-pill" title="Horsepower">
+                            <i class="mn-pill-icon">⚡</i>
+                            <span class="mn-pill-val">{{ car.horsepower|int }} hp</span>
+                        </span>
+                    {% endif %}
+                    {% if car.drivetrain and site_settings.show_pill_drivetrain %}
+                        <span class="mn-spec-pill" title="Drivetrain">
+                            <i class="mn-pill-icon">🔄</i>
+                            <span class="mn-pill-val">{{ car.drivetrain }}</span>
+                        </span>
+                    {% endif %}
+                    {% if car.transmission and site_settings.show_pill_transmission %}
+                        <span class="mn-spec-pill" title="Transmission">
+                            <i class="mn-pill-icon">⚙️</i>
+                            <span class="mn-pill-val">{{ car.transmission }}</span>
+                        </span>
+                    {% endif %}
+                    {% if site_settings.show_pill_mpg %}
+                        {% if car.evRange %}
+                            <span class="mn-spec-pill" title="Electric Range">
+                                <i class="mn-pill-icon">🔋</i>
+                                <span class="mn-pill-val">{{ car.evRange }} mi range</span>
+                            </span>
+                        {% elif car.mpg %}
+                            <span class="mn-spec-pill" title="Fuel Economy">
+                                <i class="mn-pill-icon">⛽</i>
+                                <span class="mn-pill-val">{{ car.mpg }} MPG</span>
+                            </span>
+                        {% endif %}
+                    {% endif %}
+                    {% if car.seating and site_settings.show_pill_seating %}
+                        <span class="mn-spec-pill" title="Seating Capacity">
+                            <i class="mn-pill-icon">🪑</i>
+                            <span class="mn-pill-val">{{ car.seating }} Seats</span>
+                        </span>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if site_settings is not defined or site_settings.show_car_description %}
                 {% if car.description %}
                     <p class="mn-car-description">
                         {{ car.description }}
@@ -150,6 +196,7 @@
                     <p class="mn-car-description">
                         Explore specifications, pricing, gallery photos and key information for this vehicle.
                     </p>
+                {% endif %}
                 {% endif %}
 
                 <!-- PRICE -->

@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+
+{% block title %}
+Website Settings — MotorNation Admin
+{% endblock %}
+
+{% block content %}
+
+<section class="admin-page">
+    <div class="admin-container">
+
+        <div class="admin-topbar">
+            <div>
+                <span class="eyebrow">MOTOR NATION ADMIN</span>
+                <h1>Website Settings</h1>
+                <p>Control car details cards, homepage text, branding, header banner, and footer — live across the entire website.</p>
+            </div>
+            <div class="admin-topbar-user">
+                <a href="{{ url_for('admin_dashboard') }}" class="admin-nav-btn">← Back to Dashboard</a>
+                <a href="{{ url_for('home') }}" target="_blank" class="admin-nav-btn admin-nav-btn-accent">View Website ↗</a>
+                <a href="{{ url_for('admin_logout') }}" class="admin-logout">Sign Out</a>
+            </div>
+        </div>
+
+        {% if saved_message %}
+        <div class="settings-alert-success" role="status">
+            ✓ {{ saved_message }}
+        </div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('admin_settings') }}" class="settings-form">
+
+            <!-- SECTION 1: CAR DETAILS CARD -->
+            <div class="settings-card">
+                <div class="settings-card-header">
+                    <h2>Car Details Card</h2>
+                    <p>Show or hide elements displayed on every car detail page (<code>/car/&lt;id&gt;</code>) and review detail page.</p>
+                </div>
+
+                <div class="settings-toggle-grid">
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_car_gallery" value="1" {% if settings.show_car_gallery %}checked{% endif %}>
+                        <span>
+                            <strong>Photo Gallery</strong>
+                            <small>Main image carousel and thumbnail strip.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_car_trim" value="1" {% if settings.show_car_trim %}checked{% endif %}>
+                        <span>
+                            <strong>Trim Subtitle</strong>
+                            <small>Variant/trim line below the car name (e.g. 2025 Mini Countryman JCW ALL4).</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_car_description" value="1" {% if settings.show_car_description %}checked{% endif %}>
+                        <span>
+                            <strong>Summary Description</strong>
+                            <small>Overview paragraph below the title.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_quick_specs_pills" value="1" {% if settings.show_quick_specs_pills %}checked{% endif %}>
+                        <span>
+                            <strong>Quick Specs Pills Bar</strong>
+                            <small>Master switch for the white spec pills under the car title.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_pill_hp" value="1" {% if settings.show_pill_hp %}checked{% endif %}>
+                        <span>
+                            <strong>Horsepower Pill</strong>
+                            <small>Shows hp badge when Quick Specs Pills are enabled.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_pill_drivetrain" value="1" {% if settings.show_pill_drivetrain %}checked{% endif %}>
+                        <span>
+                            <strong>Drivetrain Pill</strong>
+                            <small>Shows AWD/FWD/RWD badge when pills are enabled.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_pill_transmission" value="1" {% if settings.show_pill_transmission %}checked{% endif %}>
+                        <span>
+                            <strong>Transmission Pill</strong>
+                            <small>Shows gearbox badge when pills are enabled.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_pill_mpg" value="1" {% if settings.show_pill_mpg %}checked{% endif %}>
+                        <span>
+                            <strong>MPG / EV Range Pill</strong>
+                            <small>Shows fuel economy or electric range badge.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_pill_seating" value="1" {% if settings.show_pill_seating %}checked{% endif %}>
+                        <span>
+                            <strong>Seating Pill</strong>
+                            <small>Shows seat count badge when pills are enabled.</small>
+                        </span>
+                    </label>
+
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="show_review_specs_ribbon" value="1" {% if settings.show_review_specs_ribbon %}checked{% endif %}>
+                        <span>
+                            <strong>Review Page Specs Ribbon</strong>
+                            <small>Show spec pills ribbon on <code>/reviews/&lt;id&gt;</code> pages.</small>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- SECTION 2: HOMEPAGE HERO & TOP PICKS -->
+            <div class="settings-card">
+                <div class="settings-card-header">
+                    <h2>Homepage Hero &amp; Sections</h2>
+                    <p>Edit the main banner headlines, search bar, and Top Picks section on the homepage.</p>
+                </div>
+
+                <div class="settings-fields-grid">
+                    <div class="settings-field">
+                        <label for="hero_eyebrow">Hero Eyebrow Text</label>
+                        <input id="hero_eyebrow" name="hero_eyebrow" type="text" value="{{ settings.hero_eyebrow }}">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="hero_title_line1">Hero Headline (Line 1)</label>
+                        <input id="hero_title_line1" name="hero_title_line1" type="text" value="{{ settings.hero_title_line1 }}">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="hero_title_accent">Hero Headline (Accent)</label>
+                        <input id="hero_title_accent" name="hero_title_accent" type="text" value="{{ settings.hero_title_accent }}">
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="hero_subtitle">Hero Subtitle</label>
+                        <textarea id="hero_subtitle" name="hero_subtitle" rows="2">{{ settings.hero_subtitle }}</textarea>
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="search_placeholder">Search Input Placeholder</label>
+                        <input id="search_placeholder" name="search_placeholder" type="text" value="{{ settings.search_placeholder }}">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="search_button_text">Search Button Text</label>
+                        <input id="search_button_text" name="search_button_text" type="text" value="{{ settings.search_button_text }}">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="top_picks_eyebrow">Top Picks Eyebrow</label>
+                        <input id="top_picks_eyebrow" name="top_picks_eyebrow" type="text" value="{{ settings.top_picks_eyebrow }}">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="top_picks_title">Top Picks Heading</label>
+                        <input id="top_picks_title" name="top_picks_title" type="text" value="{{ settings.top_picks_title }}">
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="top_picks_description">Top Picks Description</label>
+                        <textarea id="top_picks_description" name="top_picks_description" rows="2">{{ settings.top_picks_description }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 3: BRANDING, ANNOUNCEMENT & FOOTER -->
+            <div class="settings-card">
+                <div class="settings-card-header">
+                    <h2>Branding, Banner &amp; Footer</h2>
+                    <p>Global website name, announcement bar, SEO description, YouTube link, and footer copyright.</p>
+                </div>
+
+                <div class="settings-toggle-grid" style="margin-bottom: 1.25rem;">
+                    <label class="settings-toggle">
+                        <input type="checkbox" name="announcement_enabled" value="1" {% if settings.announcement_enabled %}checked{% endif %}>
+                        <span>
+                            <strong>Show Announcement Banner</strong>
+                            <small>Display a notice strip across the top of every page below the navbar.</small>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="settings-fields-grid">
+                    <div class="settings-field">
+                        <label for="announcement_text">Announcement Text</label>
+                        <input id="announcement_text" name="announcement_text" type="text" value="{{ settings.announcement_text }}" placeholder="e.g. New 2027 models just added!">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="announcement_url">Announcement Link (optional)</label>
+                        <input id="announcement_url" name="announcement_url" type="text" value="{{ settings.announcement_url }}" placeholder="e.g. /cars">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="site_name">Site Brand Name</label>
+                        <input id="site_name" name="site_name" type="text" value="{{ settings.site_name }}">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="youtube_url">YouTube Channel URL</label>
+                        <input id="youtube_url" name="youtube_url" type="url" value="{{ settings.youtube_url }}">
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="site_tagline">Footer Tagline</label>
+                        <input id="site_tagline" name="site_tagline" type="text" value="{{ settings.site_tagline }}">
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="meta_description">SEO Meta Description</label>
+                        <textarea id="meta_description" name="meta_description" rows="2">{{ settings.meta_description }}</textarea>
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="footer_copyright">Footer Copyright Line</label>
+                        <input id="footer_copyright" name="footer_copyright" type="text" value="{{ settings.footer_copyright }}">
+                    </div>
+                </div>
+            </div>
+
+            <!-- ACTION BAR -->
+            <div class="settings-submit-bar">
+                <button type="submit" name="action" value="save" class="admin-add-btn settings-save-btn">
+                    Save All Settings
+                </button>
+                <button type="submit" name="action" value="reset" class="admin-nav-btn settings-reset-btn" onclick="return confirm('Reset all website settings back to defaults?');">
+                    Reset to Defaults
+                </button>
+            </div>
+
+        </form>
+
+    </div>
+</section>
+
+<style>
+.settings-alert-success {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #a7f3d0;
+    padding: 0.9rem 1.2rem;
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+    font-weight: 600;
+}
+
+.settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.settings-card {
+    background: rgba(18, 22, 31, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
+    padding: 1.75rem;
+}
+
+.settings-card-header {
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-card-header h2 {
+    margin: 0 0 0.3rem;
+    font-size: 1.3rem;
+    color: #fff;
+}
+
+.settings-card-header p {
+    margin: 0;
+    color: #9ca3af;
+    font-size: 0.92rem;
+}
+
+.settings-card-header code {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 0.1rem 0.4rem;
+    border-radius: 6px;
+    font-size: 0.85em;
+    color: #f3f4f6;
+}
+
+.settings-toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.9rem;
+}
+
+.settings-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.settings-toggle:hover {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.settings-toggle input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: #ef4444;
+    flex-shrink: 0;
+}
+
+.settings-toggle strong {
+    display: block;
+    color: #f9fafb;
+    font-size: 0.95rem;
+    margin-bottom: 0.15rem;
+}
+
+.settings-toggle small {
+    display: block;
+    color: #9ca3af;
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.settings-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
+.settings-field-full {
+    grid-column: 1 / -1;
+}
+
+.settings-field label {
+    display: block;
+    color: #d1d5db;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+}
+
+.settings-field input[type="text"],
+.settings-field input[type="url"],
+.settings-field textarea {
+    width: 100%;
+    background: rgba(10, 13, 19, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 0.72rem 0.9rem;
+    color: #f9fafb;
+    font-size: 0.94rem;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+.settings-field input:focus,
+.settings-field textarea:focus {
+    outline: none;
+    border-color: #ef4444;
+}
+
+.settings-submit-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    align-items: center;
+    padding: 1rem 0 2rem;
+}
+
+.settings-save-btn {
+    border: none;
+    cursor: pointer;
+    font-size: 0.98rem;
+    padding: 0.8rem 1.8rem;
+}
+
+.settings-reset-btn {
+    cursor: pointer;
+    background: transparent;
+}
+
+@media (max-width: 640px) {
+    .settings-card {
+        padding: 1.2rem;
+    }
+    .settings-fields-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+{% endblock %}

@@ -15,17 +15,16 @@ MotorNation — New Cars, Reviews & Comparisons
     <div class="container hero-content">
 
         <p class="eyebrow">
-            NEW CARS · REVIEWS · COMPARISONS
+            {{ site_settings.hero_eyebrow if site_settings is defined else 'NEW CARS · REVIEWS · COMPARISONS' }}
         </p>
 
         <h1>
-            Find the right car
-            <span>for you.</span>
+            {{ site_settings.hero_title_line1 if site_settings is defined else 'Find the right car' }}
+            <span>{{ site_settings.hero_title_accent if site_settings is defined else 'for you.' }}</span>
         </h1>
 
         <p class="hero-text">
-            Research new cars, compare specifications,
-            explore reviews and discover your next vehicle.
+            {{ site_settings.hero_subtitle if site_settings is defined else 'Research new cars, compare specifications, explore reviews and discover your next vehicle.' }}
         </p>
 
         <form
@@ -39,13 +38,13 @@ MotorNation — New Cars, Reviews & Comparisons
                 type="text"
                 name="q"
                 id="heroSearchInput"
-                placeholder="Search by make or model (e.g. Porsche, Integra, EV)..."
+                placeholder="{{ site_settings.search_placeholder if site_settings is defined else 'Search by make or model (e.g. Porsche, Integra, EV)...' }}"
                 autocomplete="off"
                 aria-label="Search cars by make or model"
             >
 
             <button type="submit">
-                Search Cars
+                {{ site_settings.search_button_text if site_settings is defined else 'Search Cars' }}
             </button>
 
             <!-- Live Search Autocomplete Dropdown -->
@@ -74,16 +73,15 @@ MotorNation — New Cars, Reviews & Comparisons
             <div>
 
                 <span class="eyebrow">
-                    TOP PICKS
+                    {{ site_settings.top_picks_eyebrow if site_settings is defined else 'TOP PICKS' }}
                 </span>
 
                 <h2>
-                    Top Picks
+                    {{ site_settings.top_picks_title if site_settings is defined else 'Top Picks' }}
                 </h2>
 
                 <p class="section-description">
-                    Premier vehicles dynamically curated from most-read road tests,
-                    reviews, and journalistic reports across MotorNation.
+                    {{ site_settings.top_picks_description if site_settings is defined else 'Premier vehicles dynamically curated from most-read road tests, reviews, and journalistic reports across MotorNation.' }}
                 </p>
 
             </div>
