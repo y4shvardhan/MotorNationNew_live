@@ -138,45 +138,6 @@
                     </div>
                 {% endif %}
 
-                <!-- QUICK SPECS PILLS -->
-                <div class="mn-hero-specs-pills">
-                    {% if car.horsepower %}
-                        <span class="mn-spec-pill" title="Horsepower">
-                            <i class="mn-pill-icon">⚡</i>
-                            <span class="mn-pill-val">{{ car.horsepower|int }} hp</span>
-                        </span>
-                    {% endif %}
-                    {% if car.drivetrain %}
-                        <span class="mn-spec-pill" title="Drivetrain">
-                            <i class="mn-pill-icon">🔄</i>
-                            <span class="mn-pill-val">{{ car.drivetrain }}</span>
-                        </span>
-                    {% endif %}
-                    {% if car.transmission %}
-                        <span class="mn-spec-pill" title="Transmission">
-                            <i class="mn-pill-icon">⚙️</i>
-                            <span class="mn-pill-val">{{ car.transmission }}</span>
-                        </span>
-                    {% endif %}
-                    {% if car.evRange %}
-                        <span class="mn-spec-pill" title="Electric Range">
-                            <i class="mn-pill-icon">🔋</i>
-                            <span class="mn-pill-val">{{ car.evRange }} mi range</span>
-                        </span>
-                    {% elif car.mpg %}
-                        <span class="mn-spec-pill" title="Fuel Economy">
-                            <i class="mn-pill-icon">⛽</i>
-                            <span class="mn-pill-val">{{ car.mpg }} MPG</span>
-                        </span>
-                    {% endif %}
-                    {% if car.seating %}
-                        <span class="mn-spec-pill" title="Seating Capacity">
-                            <i class="mn-pill-icon">🪑</i>
-                            <span class="mn-pill-val">{{ car.seating }} Seats</span>
-                        </span>
-                    {% endif %}
-                </div>
-
                 {% if car.description %}
                     <p class="mn-car-description">
                         {{ car.description }}
