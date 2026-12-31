@@ -1476,6 +1476,8 @@ def row_to_car(row):
             "Seating"
         )
     )
+    if seating is not None and float(seating).is_integer():
+        seating = int(seating)
 
     cargo = clean_number(
         first_value(
