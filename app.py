@@ -68,14 +68,36 @@ IMAGE_DIR.mkdir(
 )
 
 _cached_galleries = None
+_cached_galleries_by_slug = None
 _cached_news_reviews = None
+
+
+def _gallery_slug(text):
+    if not text:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "_", str(text).strip().lower()).strip("_")
+
+
+def _gallery_base_slug(text):
+    slug = _gallery_slug(text)
+    if not slug:
+        return ""
+    pat = (
+        r"\b(plug_in_hybrid|hybrid|phev|ev|electric|bev|coupe|convertible|"
+        r"cabriolet|roadster|sedan|suv|hatchback|wagon|touring|avant|"
+        r"sportback|gran_coupe)\b"
+    )
+    cleaned = re.sub(r"_+", "_", re.sub(pat, "", slug.replace("_", " ")).replace(" ", "_")).strip("_")
+    return cleaned
 
 
 def get_vehicle_gallery(vehicle_id, make, model):
     """
     Return the rich multi-photo gallery list for a vehicle.
+    Matches strictly by normalized Make + Model slug (never numeric vehicle_id)
+    so catalog reloads or ID shifts cannot show another vehicle's photos.
     """
-    global _cached_galleries
+    global _cached_galleries, _cached_galleries_by_slug
     if _cached_galleries is None:
         if GALLERIES_FILE.exists():
             try:
@@ -87,10 +109,27 @@ def get_vehicle_gallery(vehicle_id, make, model):
         else:
             _cached_galleries = {}
 
-    vid_key = str(vehicle_id) if vehicle_id is not None else ""
-    name_key = f"{make}_{model}".lower() if make and model else ""
+        _cached_galleries_by_slug = {}
+        for k, val in _cached_galleries.items():
+            if str(k).isdigit() or not val:
+                continue
+            sk = _gallery_slug(k)
+            if sk and sk not in _cached_galleries_by_slug:
+                _cached_galleries_by_slug[sk] = val
 
-    gallery = _cached_galleries.get(vid_key) or _cached_galleries.get(name_key) or []
+    if not make or not model:
+        return []
+
+    raw_key = f"{make}_{model}".lower()
+    exact_slug = _gallery_slug(f"{make} {model}")
+    base_slug = _gallery_slug(f"{make} {_gallery_base_slug(model)}")
+
+    gallery = (
+        _cached_galleries.get(raw_key)
+        or _cached_galleries_by_slug.get(exact_slug)
+        or (_cached_galleries_by_slug.get(base_slug) if base_slug else None)
+        or []
+    )
     return gallery
 
 
@@ -4808,6 +4847,10 @@ SITE_SETTING_BOOL_KEYS = {
     "show_car_description",
     "show_car_gallery",
     "show_review_specs_ribbon",
+    "show_card_body",
+    "show_card_trim",
+    "show_card_price",
+    "show_card_specs",
     "announcement_enabled",
 }
 
@@ -4823,6 +4866,14 @@ DEFAULT_SITE_SETTINGS = {
     "show_car_description": "1",
     "show_car_gallery": "1",
     "show_review_specs_ribbon": "1",
+    # Cars Listing Card Display (/cars & Top Picks)
+    "show_card_body": "1",
+    "show_card_trim": "1",
+    "show_card_price": "1",
+    "show_card_specs": "1",
+    # Theme & Appearance
+    "accent_color": "#ef4444",
+    "default_theme": "dark",
     # Global Branding & Header / Footer
     "site_name": "MotorNation",
     "meta_description": "MotorNation — Research, compare and discover new cars in the United States.",
@@ -4842,6 +4893,16 @@ DEFAULT_SITE_SETTINGS = {
     "top_picks_eyebrow": "TOP PICKS",
     "top_picks_title": "Top Picks",
     "top_picks_description": "Premier vehicles dynamically curated from most-read road tests, reviews, and journalistic reports across MotorNation.",
+    # Other Page Headers (Research Cars, Compare, Reviews)
+    "cars_eyebrow": "RESEARCH CARS",
+    "cars_title": "Research Cars",
+    "cars_subtitle": "Browse, filter and compare vehicles from the MotorNation 2026 U.S. vehicle catalog.",
+    "compare_eyebrow": "MOTOR NATION",
+    "compare_title": "Compare Cars",
+    "compare_subtitle": "Compare vehicles side by side and see their specifications, pricing, performance and features.",
+    "reviews_eyebrow": "MOTOR NATION ROAD TEST REVIEWS",
+    "reviews_title": "In-Depth Vehicle Reviews",
+    "reviews_subtitle": "Structured 5-point driving dynamics assessments, key strengths, and real-world compromises.",
 }
 
 

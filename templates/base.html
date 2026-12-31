@@ -33,7 +33,8 @@
 
     <script>
         (function() {
-            var saved = localStorage.getItem("mn_theme") || "dark";
+            var defaultTheme = "{{ site_settings.default_theme if (site_settings is defined and site_settings.default_theme in ['dark', 'light']) else 'dark' }}";
+            var saved = localStorage.getItem("mn_theme") || defaultTheme;
             document.documentElement.setAttribute("data-theme", saved);
         })();
     </script>
@@ -46,6 +47,36 @@
         rel="stylesheet"
         href="{{ url_for('static', filename='css/style.css') }}?v=20261019"
     >
+
+    {% if site_settings is defined %}
+    <style>
+        :root {
+            --mn-admin-accent: {{ site_settings.accent_color or '#ef4444' }};
+            {% if site_settings.accent_color and site_settings.accent_color != '#ef4444' %}
+            --primary: {{ site_settings.accent_color }};
+            --accent: {{ site_settings.accent_color }};
+            {% endif %}
+        }
+        {% if site_settings.accent_color and site_settings.accent_color != '#ef4444' %}
+        .search-button, .mn-dock-btn, .hero-search-box button {
+            background: {{ site_settings.accent_color }} !important;
+            border-color: {{ site_settings.accent_color }} !important;
+        }
+        {% endif %}
+        {% if not site_settings.show_card_body %}
+        .car-card-category { display: none !important; }
+        {% endif %}
+        {% if not site_settings.show_card_trim %}
+        .car-card-trim-badge { display: none !important; }
+        {% endif %}
+        {% if not site_settings.show_card_price %}
+        .car-card-price-wrap { display: none !important; }
+        {% endif %}
+        {% if not site_settings.show_card_specs %}
+        .car-card-specs { display: none !important; }
+        {% endif %}
+    </style>
+    {% endif %}
 
     {% block extra_css %}
     {% endblock %}

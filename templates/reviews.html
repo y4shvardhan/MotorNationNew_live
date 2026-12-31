@@ -13,13 +13,13 @@ MotorNation — Expert Road Test Reviews & In-Depth Evaluations
         <!-- PAGE HEADER -->
         <div class="page-header" style="text-align: center; max-width: 860px; margin: 0 auto 36px auto;">
             <span class="eyebrow" style="color: var(--primary, #e11d2e); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.82rem;">
-                MOTOR NATION ROAD TEST REVIEWS
+                {{ site_settings.reviews_eyebrow if site_settings is defined else 'MOTOR NATION ROAD TEST REVIEWS' }}
             </span>
             <h1 style="font-size: 2.75rem; font-weight: 900; margin: 12px 0; color: var(--text-primary); line-height: 1.15;">
-                In-Depth Vehicle Reviews
+                {{ site_settings.reviews_title if site_settings is defined else 'In-Depth Vehicle Reviews' }}
             </h1>
             <p style="font-size: 1.12rem; color: var(--text-secondary); line-height: 1.6;">
-                Structured 5-point driving dynamics assessments, key strengths, and real-world compromises across {{ total_count }} 2026–2027 vehicles.
+                {{ site_settings.reviews_subtitle if site_settings is defined else 'Structured 5-point driving dynamics assessments, key strengths, and real-world compromises.' }}
             </p>
         </div>
 

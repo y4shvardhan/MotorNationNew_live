@@ -14,16 +14,15 @@ MotorNation — Compare Cars
         <div class="compare-header">
 
             <span class="eyebrow">
-                MOTOR NATION
+                {{ site_settings.compare_eyebrow if site_settings is defined else 'MOTOR NATION' }}
             </span>
 
             <h1>
-                Compare Cars
+                {{ site_settings.compare_title if site_settings is defined else 'Compare Cars' }}
             </h1>
 
             <p>
-                Compare vehicles side by side and see their
-                specifications, pricing, performance and features.
+                {{ site_settings.compare_subtitle if site_settings is defined else 'Compare vehicles side by side and see their specifications, pricing, performance and features.' }}
             </p>
 
             <!-- Comparison Status -->

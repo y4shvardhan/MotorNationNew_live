@@ -19,16 +19,15 @@ MotorNation — Research Cars
             <div>
 
                 <span class="eyebrow">
-                    RESEARCH CARS
+                    {{ site_settings.cars_eyebrow if site_settings is defined else 'RESEARCH CARS' }}
                 </span>
 
                 <h1>
-                    Research Cars
+                    {{ site_settings.cars_title if site_settings is defined else 'Research Cars' }}
                 </h1>
 
                 <p>
-                    Browse, filter and compare vehicles from the
-                    MotorNation 2026 U.S. vehicle catalog.
+                    {{ site_settings.cars_subtitle if site_settings is defined else 'Browse, filter and compare vehicles from the MotorNation 2026 U.S. vehicle catalog.' }}
                 </p>
 
             </div>
