@@ -1989,6 +1989,56 @@ def cars():
 # CAR DETAILS
 # ============================================================
 
+RESERVED_SLUG_PREFIXES = {
+    "static", "api", "admin", "car", "cars", "reviews", "news", "compare"
+}
+
+
+def _url_slug(text):
+    if not text:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "-", str(text).strip().lower()).strip("-")
+
+
+def _render_car_details(car):
+    trims, msrp_range_str, min_m, max_m = get_trims_and_range_for_car(car)
+    rivals = find_rivals_for_car(car, limit=3)
+    video_info = get_motornation_video_for_car(car)
+
+    return render_template(
+        "car-details.html",
+        car=car,
+        vehicle=car,
+        car_id=car.get("id"),
+        trims=trims,
+        msrp_range_str=msrp_range_str,
+        msrp_min=min_m,
+        msrp_max=max_m,
+        rivals=rivals,
+        video_info=video_info,
+        canonical_url=f"/{_url_slug(car.get('make'))}/{_url_slug(car.get('model'))}",
+    )
+
+
+def _find_car_by_slugs(make_slug, model_slug):
+    target_make = _url_slug(make_slug)
+    target_model = _url_slug(model_slug)
+    if not target_make or not target_model:
+        return None
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            'SELECT vehicle_id, rowid, "Make", "Model / Model Group" FROM vehicles'
+        ).fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        vid = row[0] if row[0] is not None else row[1]
+        if _url_slug(row[2]) == target_make and _url_slug(row[3]) == target_model:
+            return find_car_by_id(vid)
+    return None
+
+
 @app.route(
     "/car/<int:car_id>"
 )
@@ -2001,22 +2051,24 @@ def car_details(car_id):
     if car is None:
         return "Vehicle not found", 404
 
-    trims, msrp_range_str, min_m, max_m = get_trims_and_range_for_car(car)
-    rivals = find_rivals_for_car(car, limit=3)
-    video_info = get_motornation_video_for_car(car)
+    mk_slug = _url_slug(car.get("make"))
+    md_slug = _url_slug(car.get("model"))
+    if mk_slug and md_slug and mk_slug not in RESERVED_SLUG_PREFIXES:
+        return redirect(f"/{mk_slug}/{md_slug}", code=301)
 
-    return render_template(
-        "car-details.html",
-        car=car,
-        vehicle=car,
-        car_id=car_id,
-        trims=trims,
-        msrp_range_str=msrp_range_str,
-        msrp_min=min_m,
-        msrp_max=max_m,
-        rivals=rivals,
-        video_info=video_info
-    )
+    return _render_car_details(car)
+
+
+@app.route("/<make_slug>/<model_slug>")
+def car_details_by_slug(make_slug, model_slug):
+    if make_slug.lower() in RESERVED_SLUG_PREFIXES:
+        return "Not found", 404
+
+    car = _find_car_by_slugs(make_slug, model_slug)
+    if car is None:
+        return "Vehicle not found", 404
+
+    return _render_car_details(car)
 
 
 # ============================================================
