@@ -55,6 +55,9 @@ MotorNation — Expert Road Test Reviews & In-Depth Evaluations
                 data-id="{{ item.id }}"
                 data-brand="{{ item.make|lower }}"
                 onclick="window.location.href='/reviews/{{ item.id }}'"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='/reviews/{{ item.id }}';}"
+                role="link"
+                tabindex="0"
                 style="cursor: pointer;"
             >
                 <div class="mn-news-card-thumb">

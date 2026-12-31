@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block title %}
+Edit News & Review — {{ item.year }} {{ item.make }} {{ item.model }}
+{% endblock %}
+
+{% block content %}
+
+<section class="admin-page">
+    <div class="admin-container">
+
+        <div class="admin-topbar">
+            <div>
+                <span class="eyebrow">NEWS &amp; REVIEWS EDITOR</span>
+                <h1>{{ item.year }} {{ item.make }} {{ item.model }}</h1>
+                <p>Edit this vehicle's news article, road test review, verdict, rating, pros, and cons.</p>
+            </div>
+            <div class="admin-topbar-user">
+                <a href="{{ url_for('admin_content') }}" class="admin-nav-btn">← All Content</a>
+                <a href="/news/{{ item.id }}" target="_blank" class="admin-nav-btn">View News ↗</a>
+                <a href="/reviews/{{ item.id }}" target="_blank" class="admin-nav-btn">View Review ↗</a>
+                <a href="{{ item.slug_url }}" target="_blank" class="admin-nav-btn admin-nav-btn-accent">View Car ↗</a>
+            </div>
+        </div>
+
+        {% if saved_message %}
+        <div class="settings-alert-success" role="status">
+            ✓ {{ saved_message }}
+        </div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('admin_content_edit', vehicle_id=item.id) }}" class="settings-form">
+
+            <!-- NEWS SECTION -->
+            <div class="settings-card">
+                <div class="settings-card-header">
+                    <h2>News Coverage</h2>
+                    <p>Displayed on <code>/news</code> and <code>/news/{{ item.id }}</code>.</p>
+                </div>
+
+                <div class="settings-fields-grid">
+                    <div class="settings-field settings-field-full">
+                        <label for="news_headline">News Headline</label>
+                        <input id="news_headline" name="news_headline" type="text" value="{{ item.news_headline }}">
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="news_article">Full News Article</label>
+                        <textarea id="news_article" name="news_article" rows="8">{{ item.news_article }}</textarea>
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="oem_newsroom_url">Official OEM Newsroom URL</label>
+                        <input id="oem_newsroom_url" name="oem_newsroom_url" type="url" value="{{ item.oem_newsroom_url }}" placeholder="https://...">
+                    </div>
+                </div>
+            </div>
+
+            <!-- REVIEW SECTION -->
+            <div class="settings-card">
+                <div class="settings-card-header">
+                    <h2>Road Test Review &amp; Verdict</h2>
+                    <p>Displayed on <code>/reviews</code>, <code>/reviews/{{ item.id }}</code>, and <code>{{ item.slug_url }}</code>.</p>
+                </div>
+
+                <div class="settings-fields-grid">
+                    <div class="settings-field">
+                        <label for="cd_rating">Rating (e.g. 8.5/10)</label>
+                        <input id="cd_rating" name="cd_rating" type="text" value="{{ item.cd_rating }}">
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="review_url">Source Review URL</label>
+                        <input id="review_url" name="review_url" type="url" value="{{ item.review_url }}" placeholder="https://...">
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="review_summary">Review Summary / Verdict</label>
+                        <textarea id="review_summary" name="review_summary" rows="3">{{ item.review_summary }}</textarea>
+                    </div>
+
+                    <div class="settings-field settings-field-full">
+                        <label for="road_test_review">Full Road Test Review</label>
+                        <textarea id="road_test_review" name="road_test_review" rows="10">{{ item.road_test_review }}</textarea>
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="pros">Pros (Highs)</label>
+                        <textarea id="pros" name="pros" rows="4">{{ item.pros }}</textarea>
+                    </div>
+
+                    <div class="settings-field">
+                        <label for="cons">Cons (Lows)</label>
+                        <textarea id="cons" name="cons" rows="4">{{ item.cons }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-submit-bar">
+                <button type="submit" class="admin-add-btn settings-save-btn">
+                    Save News &amp; Review
+                </button>
+                <a href="{{ url_for('admin_content') }}" class="admin-nav-btn">
+                    Cancel
+                </a>
+            </div>
+
+        </form>
+
+    </div>
+</section>
+
+<style>
+.settings-alert-success {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #a7f3d0;
+    padding: 0.9rem 1.2rem;
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+    font-weight: 600;
+}
+.settings-form { display: flex; flex-direction: column; gap: 1.5rem; }
+.settings-card {
+    background: rgba(18, 22, 31, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
+    padding: 1.75rem;
+}
+.settings-card-header {
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.settings-card-header h2 { margin: 0 0 0.3rem; font-size: 1.3rem; color: #fff; }
+.settings-card-header p { margin: 0; color: #9ca3af; font-size: 0.92rem; }
+.settings-card-header code {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 0.1rem 0.4rem;
+    border-radius: 6px;
+    font-size: 0.85em;
+    color: #f3f4f6;
+}
+.settings-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+.settings-field-full { grid-column: 1 / -1; }
+.settings-field label {
+    display: block;
+    color: #d1d5db;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+}
+.settings-field input[type="text"],
+.settings-field input[type="url"],
+.settings-field textarea {
+    width: 100%;
+    background: rgba(10, 13, 19, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 0.72rem 0.9rem;
+    color: #f9fafb;
+    font-size: 0.94rem;
+    font-family: inherit;
+    box-sizing: border-box;
+    line-height: 1.5;
+}
+.settings-field input:focus,
+.settings-field textarea:focus {
+    outline: none;
+    border-color: #ef4444;
+}
+.settings-submit-bar { display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: center; padding: 1rem 0 2rem; }
+.settings-save-btn { border: none; cursor: pointer; font-size: 0.98rem; padding: 0.8rem 1.8rem; }
+
+[data-theme="light"] .settings-card { background: #ffffff; border-color: #e2e8f0; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05); }
+[data-theme="light"] .settings-card-header { border-bottom-color: #e2e8f0; }
+[data-theme="light"] .settings-card-header h2 { color: #0f172a; }
+[data-theme="light"] .settings-card-header p { color: #475569; }
+[data-theme="light"] .settings-card-header code { background: #f1f5f9; color: #0f172a; }
+[data-theme="light"] .settings-field label { color: #334155; }
+[data-theme="light"] .settings-field input[type="text"],
+[data-theme="light"] .settings-field input[type="url"],
+[data-theme="light"] .settings-field textarea { background: #ffffff; border-color: #cbd5e1; color: #0f172a; }
+[data-theme="light"] .settings-alert-success { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+</style>
+
+{% endblock %}

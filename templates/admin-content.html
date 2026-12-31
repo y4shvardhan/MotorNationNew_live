@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}
+News & Reviews Manager — MotorNation Admin
+{% endblock %}
+
+{% block content %}
+
+<section class="admin-page">
+    <div class="admin-container">
+
+        <div class="admin-topbar">
+            <div>
+                <span class="eyebrow">MOTOR NATION ADMIN</span>
+                <h1>News &amp; Reviews Manager</h1>
+                <p>Search any vehicle and edit its news headline, full article, road test review, verdict, pros, and cons.</p>
+            </div>
+            <div class="admin-topbar-user">
+                <a href="{{ url_for('admin_dashboard') }}" class="admin-nav-btn">← Dashboard</a>
+                <a href="{{ url_for('admin_settings') }}" class="admin-nav-btn">Website Settings</a>
+                <a href="{{ url_for('admin_logout') }}" class="admin-logout">Sign Out</a>
+            </div>
+        </div>
+
+        <div class="admin-actions">
+            <form method="GET" action="{{ url_for('admin_content') }}" class="admin-search">
+                <input
+                    type="search"
+                    name="q"
+                    value="{{ search }}"
+                    placeholder="Search make, model, or news headline..."
+                >
+                <button type="submit">Search</button>
+            </form>
+            <span style="color: var(--text-secondary); font-weight: 600; font-size: 0.92rem;">
+                {{ total_count }} vehicle{{ '' if total_count == 1 else 's' }}
+            </span>
+        </div>
+
+        <div class="admin-table-wrapper">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Vehicle</th>
+                        <th>News Headline</th>
+                        <th>Status</th>
+                        <th>Rating</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr>
+                        <td>
+                            <strong>{{ item.year }} {{ item.make }} {{ item.model }}</strong>
+                        </td>
+                        <td style="max-width: 340px;">
+                            {% if item.news_headline %}
+                                {{ item.news_headline[:80] }}{% if item.news_headline|length > 80 %}...{% endif %}
+                            {% else %}
+                                <span style="color: var(--text-muted);">No headline</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="content-chip {% if item.has_news %}chip-ok{% else %}chip-empty{% endif %}">News</span>
+                            <span class="content-chip {% if item.has_review %}chip-ok{% else %}chip-empty{% endif %}">Review</span>
+                            <span class="content-chip {% if item.has_verdict %}chip-ok{% else %}chip-empty{% endif %}">Verdict</span>
+                        </td>
+                        <td>{{ item.rating or '—' }}</td>
+                        <td>
+                            <a href="{{ url_for('admin_content_edit', vehicle_id=item.id) }}" class="edit-btn">
+                                Edit Content
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                            No vehicles matched your search.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</section>
+
+<style>
+.content-chip {
+    display: inline-block;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    margin-right: 0.25rem;
+}
+.chip-ok {
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+}
+.chip-empty {
+    background: rgba(148, 163, 184, 0.12);
+    color: #94a3b8;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+}
+[data-theme="light"] .chip-ok {
+    background: #ecfdf5;
+    color: #065f46;
+    border-color: #6ee7b7;
+}
+[data-theme="light"] .chip-empty {
+    background: #f1f5f9;
+    color: #64748b;
+    border-color: #cbd5e1;
+}
+</style>
+
+{% endblock %}

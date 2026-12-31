@@ -88,6 +88,11 @@ MotorNation — Automotive News & Journalistic Coverage
                 class="mn-news-card"
                 data-id="{{ item.id }}"
                 data-brand="{{ item.make|lower }}"
+                onclick="window.location.href='/news/{{ item.id }}'"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='/news/{{ item.id }}';}"
+                role="link"
+                tabindex="0"
+                style="cursor: pointer;"
             >
                 <div class="mn-news-card-thumb">
                     <img
@@ -123,7 +128,7 @@ MotorNation — Automotive News & Journalistic Coverage
                         >
                             Read Full Article →
                         </a>
-                        <a href="/car/{{ item.id }}" style="font-size: 0.82rem; color: #64748b; font-weight: 700; text-decoration: none;">
+                        <a href="/car/{{ item.id }}" onclick="event.stopPropagation();" style="font-size: 0.82rem; color: #64748b; font-weight: 700; text-decoration: none;">
                             Specs ↗
                         </a>
                     </div>

@@ -5063,6 +5063,164 @@ def admin_settings():
 
 
 # ============================================================
+# NEWS & REVIEWS CONTENT MANAGER (ADMIN)
+# ============================================================
+
+@app.route("/admin/content")
+def admin_content():
+    if not admin_required():
+        return redirect(url_for("admin_login", next=request.path))
+
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
+
+    search = request.args.get("q", "").strip()
+    conn = get_db()
+    if search:
+        like_q = f"%{search}%"
+        rows = conn.execute(
+            """
+            SELECT vehicle_id, "Year", "Make", "Model / Model Group",
+                   "C&D Rating", news_headline, news_article, road_test_review,
+                   "Review Summary / Verdict"
+            FROM vehicles
+            WHERE "Make" LIKE ? OR "Model / Model Group" LIKE ? OR news_headline LIKE ?
+            ORDER BY "Make" ASC, "Model / Model Group" ASC
+            """,
+            (like_q, like_q, like_q),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT vehicle_id, "Year", "Make", "Model / Model Group",
+                   "C&D Rating", news_headline, news_article, road_test_review,
+                   "Review Summary / Verdict"
+            FROM vehicles
+            ORDER BY "Make" ASC, "Model / Model Group" ASC
+            """
+        ).fetchall()
+    conn.close()
+
+    items = []
+    for r in rows:
+        items.append({
+            "id": r[0],
+            "year": r[1],
+            "make": r[2] or "",
+            "model": r[3] or "",
+            "rating": r[4] or "",
+            "news_headline": r[5] or "",
+            "has_news": bool((r[6] or "").strip()),
+            "has_review": bool((r[7] or "").strip()),
+            "has_verdict": bool((r[8] or "").strip()),
+        })
+
+    return render_template(
+        "admin-content.html",
+        items=items,
+        search=search,
+        total_count=len(items),
+        admin_email=session.get("admin_email", "parthvyawahare@motornationgroup.com"),
+        admin_role=session.get("admin_role", "Administrator"),
+    )
+
+
+@app.route("/admin/content/<int:vehicle_id>", methods=["GET", "POST"])
+def admin_content_edit(vehicle_id):
+    if not admin_required():
+        return redirect(url_for("admin_login", next=request.path))
+
+    if session.get("admin_must_change_password"):
+        return redirect(url_for("admin_account", setup="1"))
+
+    saved_message = None
+    conn = get_db()
+
+    if request.method == "POST":
+        news_headline = request.form.get("news_headline", "").strip()
+        news_article = request.form.get("news_article", "").strip()
+        oem_newsroom_url = request.form.get("oem_newsroom_url", "").strip()
+        cd_rating = request.form.get("cd_rating", "").strip()
+        review_url = request.form.get("review_url", "").strip()
+        review_summary = request.form.get("review_summary", "").strip()
+        road_test_review = request.form.get("road_test_review", "").strip()
+        pros = request.form.get("pros", "").strip()
+        cons = request.form.get("cons", "").strip()
+
+        conn.execute(
+            """
+            UPDATE vehicles
+            SET news_headline = ?,
+                news_article = ?,
+                oem_newsroom_url = ?,
+                "C&D Rating" = ?,
+                "Review URL" = ?,
+                "Review Summary / Verdict" = ?,
+                road_test_review = ?,
+                "Pros (Highs)" = ?,
+                "Cons (Lows)" = ?
+            WHERE vehicle_id = ?
+            """,
+            (
+                news_headline,
+                news_article,
+                oem_newsroom_url,
+                cd_rating,
+                review_url,
+                review_summary,
+                road_test_review,
+                pros,
+                cons,
+                vehicle_id,
+            ),
+        )
+        conn.commit()
+        saved_message = "News & Review content saved live."
+
+    row = conn.execute(
+        """
+        SELECT vehicle_id, "Year", "Make", "Model / Model Group",
+               news_headline, news_article, oem_newsroom_url,
+               "C&D Rating", "Review URL", "Review Summary / Verdict",
+               road_test_review, "Pros (Highs)", "Cons (Lows)"
+        FROM vehicles
+        WHERE vehicle_id = ?
+        LIMIT 1
+        """,
+        (vehicle_id,),
+    ).fetchone()
+    conn.close()
+
+    if not row:
+        return "Vehicle not found", 404
+
+    item = {
+        "id": row[0],
+        "year": row[1],
+        "make": row[2] or "",
+        "model": row[3] or "",
+        "slug_url": f"/{_url_slug(row[2])}/{_url_slug(row[3])}",
+        "news_headline": row[4] or "",
+        "news_article": row[5] or "",
+        "oem_newsroom_url": row[6] or "",
+        "cd_rating": row[7] or "",
+        "review_url": row[8] or "",
+        "review_summary": row[9] or "",
+        "road_test_review": row[10] or "",
+        "pros": row[11] or "",
+        "cons": row[12] or "",
+    }
+
+    return render_template(
+        "admin-content-edit.html",
+        item=item,
+        saved_message=saved_message,
+        admin_email=session.get("admin_email", "parthvyawahare@motornationgroup.com"),
+        admin_role=session.get("admin_role", "Administrator"),
+    )
+
+
+# ============================================================
 # STARTUP
 # ============================================================
 
