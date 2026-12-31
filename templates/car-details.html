@@ -348,8 +348,8 @@
                     <button
                         type="button"
                         class="mn-trim-see-btn"
-                        data-trim-index="{{ loop.index }}"
-                        onclick="activateVehicleTrim({{ trim_item|tojson|safe }}, this)"
+                        data-trim-index="{{ loop.index0 }}"
+                        onclick="activateVehicleTrimByIndex({{ loop.index0 }}, this)"
                     >
                         <span class="mn-trim-see-icon">👁</span>
                         <span class="mn-trim-btn-text">{% if trim_item.is_current %}Currently Viewing{% else %}See Trim{% endif %}</span>
@@ -913,20 +913,37 @@
 {% endblock %}
 
 {% block extra_js %}
+<script type="application/json" id="mnTrimsData">{{ (trims if trims else [])|tojson }}</script>
 <script>
+let __mnTrimsList = [];
+try {
+    const trimsEl = document.getElementById('mnTrimsData');
+    if (trimsEl && trimsEl.textContent.trim()) {
+        __mnTrimsList = JSON.parse(trimsEl.textContent);
+    }
+} catch (e) {
+    console.warn('Could not parse trims data:', e);
+}
+
+window.activateVehicleTrimByIndex = function(idx, btnEl) {
+    const trimData = __mnTrimsList[idx];
+    if (!trimData) return;
+    window.activateVehicleTrim(trimData, btnEl);
+};
+
 window.activateVehicleTrim = function(trimData, btnEl) {
     if (!trimData) return;
 
     // 1. Update Hero trim subtitle
     const heroTrimEl = document.querySelector('.mn-car-trim');
     if (heroTrimEl) {
-        heroTrimEl.textContent = trimData.trim;
+        heroTrimEl.textContent = trimData.trim || trimData.full_name || '';
     }
 
     // 2. Update Hero Price
     const heroPriceEl = document.getElementById('heroCarPrice');
-    if (heroPriceEl) {
-        heroPriceEl.textContent = trimData.msrp_formatted.replace('$', '');
+    if (heroPriceEl && trimData.msrp_formatted) {
+        heroPriceEl.textContent = String(trimData.msrp_formatted).replace('$', '');
     }
 
     // 3. Update quick specs if available
