@@ -5562,3 +5562,239 @@ button, input, select, textarea {
     color: #94a3b8;
     font-weight: 700;
 }
+
+/* ==========================================================================
+   GLOBAL LIGHT & DARK MODE + BUTTON CONTRAST FIXES (2026-12-31)
+   ========================================================================== */
+
+/* --- Theme toggle button (crisp in both modes) --- */
+[data-theme="dark"] .theme-toggle-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f8fafc;
+}
+[data-theme="dark"] .theme-toggle-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(239, 68, 68, 0.55);
+}
+[data-theme="light"] .theme-toggle-btn {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .theme-toggle-btn:hover {
+    background: #e2e8f0;
+    border-color: rgba(225, 29, 46, 0.5);
+}
+
+/* --- Navbar links & mobile toggle in light mode --- */
+[data-theme="light"] .navbar {
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid #e2e8f0;
+}
+[data-theme="light"] .nav-links a {
+    color: #0f172a;
+}
+[data-theme="light"] .nav-links a:hover {
+    color: var(--primary, #e11d2e);
+}
+[data-theme="light"] .nav-links.active {
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+}
+[data-theme="light"] .menu-toggle {
+    color: #0f172a;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+}
+
+/* --- Quick spec pills (proper dark & light contrast) --- */
+[data-theme="dark"] .mn-spec-pill {
+    background: #1e293b;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+}
+[data-theme="dark"] .mn-spec-pill .mn-pill-val {
+    color: #f8fafc;
+}
+[data-theme="light"] .mn-spec-pill {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .mn-spec-pill .mn-pill-val {
+    color: #0f172a;
+}
+
+/* --- Primary / Secondary / Compare / Favorite buttons --- */
+[data-theme="light"] .compare-button,
+[data-theme="light"] .mn-compare-btn,
+[data-theme="light"] .dark-homepage-section .compare-button {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .compare-button:hover,
+[data-theme="light"] .mn-compare-btn:hover,
+[data-theme="light"] .dark-homepage-section .compare-button:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+[data-theme="light"] .compare-button.active,
+[data-theme="light"] .mn-compare-btn.active,
+[data-theme="dark"] .compare-button.active,
+[data-theme="dark"] .mn-compare-btn.active {
+    background: var(--primary, #e11d2e);
+    border-color: var(--primary, #e11d2e);
+    color: #ffffff;
+}
+
+[data-theme="light"] .compare-diff-toggle {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .compare-diff-toggle:hover {
+    background: #f1f5f9;
+    border-color: var(--primary, #e11d2e);
+}
+[data-theme="light"] .compare-diff-toggle.active,
+[data-theme="dark"] .compare-diff-toggle.active {
+    background: var(--primary, #e11d2e);
+    border-color: var(--primary, #e11d2e);
+    color: #ffffff;
+}
+
+[data-theme="light"] .card-favorite-btn,
+[data-theme="light"] .mn-details-fav-btn {
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .card-favorite-btn:hover,
+[data-theme="light"] .mn-details-fav-btn:hover {
+    background: #ffffff;
+    border-color: var(--primary, #e11d2e);
+    color: var(--primary, #e11d2e);
+}
+[data-theme="light"] .card-favorite-btn.active,
+[data-theme="light"] .mn-details-fav-btn.active,
+[data-theme="dark"] .card-favorite-btn.active,
+[data-theme="dark"] .mn-details-fav-btn.active {
+    background: var(--primary, #e11d2e);
+    border-color: var(--primary, #e11d2e);
+    color: #ffffff;
+}
+
+[data-theme="light"] .mn-back-link {
+    color: #475569;
+}
+[data-theme="light"] .mn-back-link:hover {
+    color: var(--primary, #e11d2e);
+}
+
+/* --- Trim card "See Trim" button --- */
+[data-theme="dark"] .mn-trim-see-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #38bdf8;
+}
+[data-theme="dark"] .mn-trim-see-btn:hover {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: #38bdf8;
+    color: #e0f2fe;
+}
+[data-theme="light"] .mn-trim-see-btn {
+    background: #f0f9ff;
+    border-color: #7dd3fc;
+    color: #0284c7;
+}
+[data-theme="light"] .mn-trim-see-btn:hover {
+    background: #e0f2fe;
+    border-color: #0284c7;
+    color: #0369a1;
+}
+.mn-trim-card.active-trim-card .mn-trim-see-btn {
+    background: var(--primary, #e11d2e) !important;
+    border-color: var(--primary, #e11d2e) !important;
+    color: #ffffff !important;
+}
+
+/* --- Floating Compare Dock --- */
+[data-theme="light"] .mn-dock-inner {
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+[data-theme="light"] .mn-dock-text strong,
+[data-theme="light"] .mn-dock-chip-name {
+    color: #0f172a;
+}
+[data-theme="light"] .mn-dock-chip {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+}
+[data-theme="light"] .mn-dock-clear {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+}
+[data-theme="light"] .mn-dock-clear:hover {
+    background: #fee2e2;
+    border-color: #ef4444;
+    color: #b91c1c;
+}
+
+/* --- Homepage sections adapt cleanly in Light Mode --- */
+[data-theme="light"] .dark-homepage-section {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+}
+[data-theme="light"] .dark-homepage-section h2,
+[data-theme="light"] .dark-homepage-section h3,
+[data-theme="light"] .dark-homepage-section .car-card-title a {
+    color: #0f172a !important;
+}
+[data-theme="light"] .dark-homepage-section .section-description,
+[data-theme="light"] .dark-homepage-section .car-price-range-label,
+[data-theme="light"] .dark-homepage-section .review-price-range-label {
+    color: #475569 !important;
+}
+[data-theme="light"] .dark-homepage-section .car-card {
+    background: #ffffff !important;
+    border-color: #e2e8f0 !important;
+}
+[data-theme="light"] .dark-homepage-section .car-card-specs {
+    color: #475569 !important;
+    border-top-color: #e2e8f0 !important;
+}
+
+/* --- Light-mode search box & car listing controls --- */
+[data-theme="light"] .hero-search-box input,
+[data-theme="light"] .cars-filters select,
+[data-theme="light"] .cars-filters input {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .cars-filters {
+    background: #ffffff;
+    border-color: #e2e8f0;
+}
+
+/* --- Consistent Dark & Light admin navigation buttons --- */
+[data-theme="light"] .admin-nav-btn {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .admin-nav-btn:hover {
+    background: #e2e8f0;
+}
+[data-theme="light"] .admin-logout {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}

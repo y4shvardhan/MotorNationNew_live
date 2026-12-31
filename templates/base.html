@@ -45,7 +45,7 @@
 
     <link
         rel="stylesheet"
-        href="{{ url_for('static', filename='css/style.css') }}?v=20261019"
+        href="{{ url_for('static', filename='css/style.css') }}?v=20261231"
     >
 
     {% if site_settings is defined %}
@@ -478,14 +478,29 @@
 
             // Theme Toggle Handler
             const themeBtn = document.getElementById("themeToggleBtn");
+            function syncThemeButtonState(theme) {
+                if (!themeBtn) return;
+                const isLight = theme === "light";
+                themeBtn.setAttribute("aria-pressed", isLight ? "true" : "false");
+                themeBtn.setAttribute("title", isLight ? "Switch to dark mode" : "Switch to light mode");
+                themeBtn.setAttribute("aria-label", isLight ? "Switch to dark mode" : "Switch to light mode");
+            }
             if (themeBtn) {
+                syncThemeButtonState(document.documentElement.getAttribute("data-theme") || "dark");
                 themeBtn.addEventListener("click", function () {
                     const current = document.documentElement.getAttribute("data-theme") || "dark";
                     const next = current === "light" ? "dark" : "light";
                     document.documentElement.setAttribute("data-theme", next);
                     localStorage.setItem("mn_theme", next);
+                    syncThemeButtonState(next);
                 });
             }
+            window.addEventListener("storage", function (e) {
+                if (e.key === "mn_theme" && (e.newValue === "light" || e.newValue === "dark")) {
+                    document.documentElement.setAttribute("data-theme", e.newValue);
+                    syncThemeButtonState(e.newValue);
+                }
+            });
 
             window.MotorNationCompare.updateAllButtons();
             window.MotorNationFavorites.updateAllButtons();

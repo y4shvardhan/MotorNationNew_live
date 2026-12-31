@@ -515,6 +515,56 @@ Website Settings — MotorNation Admin
         grid-template-columns: 1fr;
     }
 }
+
+/* Light Mode Support */
+[data-theme="light"] .settings-card {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+[data-theme="light"] .settings-card-header {
+    border-bottom-color: #e2e8f0;
+}
+[data-theme="light"] .settings-card-header h2 {
+    color: #0f172a;
+}
+[data-theme="light"] .settings-card-header p {
+    color: #475569;
+}
+[data-theme="light"] .settings-card-header code {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+[data-theme="light"] .settings-toggle {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
+[data-theme="light"] .settings-toggle:hover {
+    background: #f1f5f9;
+    border-color: rgba(225, 29, 46, 0.45);
+}
+[data-theme="light"] .settings-toggle strong {
+    color: #0f172a;
+}
+[data-theme="light"] .settings-toggle small {
+    color: #475569;
+}
+[data-theme="light"] .settings-field label {
+    color: #334155;
+}
+[data-theme="light"] .settings-field input[type="text"],
+[data-theme="light"] .settings-field input[type="url"],
+[data-theme="light"] .settings-field select,
+[data-theme="light"] .settings-field textarea {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+[data-theme="light"] .settings-alert-success {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #065f46;
+}
 </style>
 
 {% endblock %}
